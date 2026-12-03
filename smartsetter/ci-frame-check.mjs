@@ -15,6 +15,7 @@ import path from 'node:path';
 
 const port = process.env.CDP_PORT || '9222';
 const step = process.argv[2] || 'check';
+// Prefix of the server view's URL (the app is at /app since #247; the root also works).
 const SERVER = 'https://chat.smartsetter.io';
 const isMac = process.platform === 'darwin';
 const prefix = process.env.CI_PREFIX || (isMac ? 'mac' : 'windows');

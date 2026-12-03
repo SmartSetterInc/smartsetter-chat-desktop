@@ -20,8 +20,14 @@ const FLOW_MAX_MS = 15 * 60 * 1000;
 // rewritten per request instead (googleUserAgentHeader, in onBeforeSendHeaders).
 const flows = new Map<number, number>(); // webContents id -> flow expiry time
 
+// #247: the server is https://chat.smartsetter.io/app, but the gateway (and the redirect URI
+// registered in Google) is at the site root, so same host and either path counts.
 export function isGoogleGatewayURL(serverURL: URL, url: URL) {
-    return isInternalURL(url, serverURL) && url.pathname.startsWith(GOOGLE_PATH);
+    if (url.protocol !== serverURL.protocol || url.host !== serverURL.host) {
+        return false;
+    }
+    const sub = serverURL.pathname.replace(/\/+$/, '');
+    return url.pathname.startsWith(GOOGLE_PATH) || (sub !== '' && url.pathname.startsWith(sub + GOOGLE_PATH));
 }
 
 export function isGoogleSignInURL(url: URL) {

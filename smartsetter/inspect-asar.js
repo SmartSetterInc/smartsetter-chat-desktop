@@ -7,7 +7,7 @@ const pkg = JSON.parse(asar.extractFile(file, 'package.json').toString());
 console.log(`package.json: name=${pkg.name} productName=${pkg.productName} version=${pkg.version} desktopName=${pkg.desktopName}`);
 const main = asar.extractFile(file, 'index.js').toString();
 const checks = {
-    'default server https://chat.smartsetter.io': main.includes('https://chat.smartsetter.io'),
+    'default server https://chat.smartsetter.io/app': main.includes('https://chat.smartsetter.io/app'),
     'server name SmartSetter': main.includes('SmartSetter'),
     'update check on chat.smartsetter.io/downloads': main.includes('https://chat.smartsetter.io/downloads'),
     'no releases.mattermost.com update URL': !main.includes('releases.mattermost.com/desktop'),

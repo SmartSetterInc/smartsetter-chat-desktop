@@ -2,7 +2,8 @@
 
 The SmartSetter Chat desktop app for Windows and macOS. It is the open-source
 [Mattermost Desktop](https://github.com/mattermost/desktop) app (Apache-2.0), rebranded and preset to
-https://chat.smartsetter.io. Upstream's own README is in [README.mattermost.md](README.mattermost.md);
+https://chat.smartsetter.io/app (the web app moved there in #247; builds up to 6.4.1 use the root
+https://chat.smartsetter.io, which the server keeps forwarding to the app). Upstream's own README is in [README.mattermost.md](README.mattermost.md);
 license and notices in [LICENSE.txt](LICENSE.txt) and [NOTICE.txt](NOTICE.txt).
 
 - Downloads page: https://chat.smartsetter.io/downloads/
@@ -15,7 +16,7 @@ license and notices in [LICENSE.txt](LICENSE.txt) and [NOTICE.txt](NOTICE.txt).
 |---|---|---|
 | Name | "SmartSetter Chat" (app, executable, menus, installer) | `package.json`, `electron-builder.ts` |
 | App id | `io.smartsetter.chat.desktop` (bundle id, Windows AppUserModelID) | `electron-builder.ts`, `src/main/app/initialize.ts`, `src/main/notifications/dnd-windows.ts`, `src/main/utils.ts` |
-| Server | One fixed server "SmartSetter" = https://chat.smartsetter.io; users can't add servers (`enableServerManagement: false`) | `src/common/config/buildConfig.ts` |
+| Server | One fixed server "SmartSetter" = https://chat.smartsetter.io/app (from the build after 6.4.1; older builds have the root, which keeps working, see #247 in the server repo); Sign in with Google accepts the gateway at the root and under /app (`isGoogleGatewayURL`); users can't add servers (`enableServerManagement: false`) | `src/common/config/buildConfig.ts` |
 | Updates | Auto-update from https://chat.smartsetter.io/downloads on start and hourly (Windows: electron-updater; macOS: our own zip updater); "Restart to Update" in the menu and a notice; falls back to the old notice that opens the downloads page | `src/main/smartsetterUpdater.ts`, `electron-builder.ts` (`publish`), `src/app/menus/appMenu/{help,file}.ts`, `src/main/updateNotifier.ts` |
 | Google sign-in | "Sign in with Google" (our plugin's gateway) runs inside the app window: the plugin's `google/` paths and Google's sign-in hosts are allowed, Google gets a plain Chrome user agent | `src/main/smartsetterGoogleLogin.ts`, `src/app/views/webContentEvents.ts`, `src/main/app/initialize.ts` |
 | Icons | App, tray, menu bar, DMG background, installer sidebar, loading logo, all made from `smartsetter/logo512.png` | `smartsetter/make-icons.py` writes `src/assets/**` |

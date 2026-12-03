@@ -26,7 +26,9 @@ const buildConfig: BuildConfig = {
     defaultServers: [
         {
             name: 'SmartSetter',
-            url: 'https://chat.smartsetter.io',
+            // #247: the web app moved to /app (the root is the landing page). Installs that still
+            // have the root keep working: the server forwards the root to the app.
+            url: 'https://chat.smartsetter.io/app',
         },
     ],
     helpLink: 'https://smartsetter.io/contact/',
