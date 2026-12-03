@@ -285,10 +285,18 @@ html.ss-desktop a, html.ss-desktop button, html.ss-desktop input, html.ss-deskto
 html.ss-desktop [role="button"], html.ss-desktop [role="menu"], html.ss-desktop [role="dialog"], html.ss-desktop .modal,
 html.ss-desktop #global-header [tabindex], html.ss-desktop #global-header img,
 html.ss-desktop #ss-app-menu { -webkit-app-region: no-drag; }
-html.ss-darwin #global-header { padding-left: 80px !important; }
+/* The top strip (banner if one is shown, else the header) sits under the window buttons. */
+html.ss-desktop .announcement-bar:not(.ss-banner-preview) { -webkit-app-region: drag; }
+html.ss-desktop .announcement-bar__close, html.ss-desktop .announcement-bar a { -webkit-app-region: no-drag; }
+html.ss-darwin:not(:has(.announcement-bar:not(.ss-banner-preview))) #global-header { padding-left: 80px !important; }
+html.ss-darwin .announcement-bar:not(.ss-banner-preview) { padding-left: 80px !important; }
 html.ss-darwin .hfroute-header { padding-left: 80px !important; }
-html.ss-win32 #global-header, html.ss-linux #global-header { padding-left: 44px !important; padding-right: 140px !important; }
-html.ss-win32 .hfroute-header, html.ss-linux .hfroute-header { padding-right: 140px !important; }
+html.ss-win32:not(:has(.announcement-bar:not(.ss-banner-preview))) #global-header,
+html.ss-linux:not(:has(.announcement-bar:not(.ss-banner-preview))) #global-header { padding-left: 44px !important; padding-right: 140px !important; }
+html.ss-win32 .announcement-bar:not(.ss-banner-preview), html.ss-linux .announcement-bar:not(.ss-banner-preview) { padding-left: 44px !important; padding-right: 150px !important; }
+html.ss-win32 .announcement-bar:not(.ss-banner-preview) .announcement-bar__close,
+html.ss-linux .announcement-bar:not(.ss-banner-preview) .announcement-bar__close { right: 146px !important; }
+html.ss-win32 .hfroute-header, html.ss-linux .hfroute-header { padding-left: 44px !important; padding-right: 140px !important; }
 #ss-app-menu {
   position: fixed; top: 4px; left: 6px; width: 32px; height: 32px; z-index: 2147483000;
   display: flex; align-items: center; justify-content: center; border: 0; border-radius: 6px;

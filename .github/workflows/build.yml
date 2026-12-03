@@ -139,7 +139,7 @@ jobs:
           hdiutil imageinfo release/SmartSetter-Chat-*-mac-universal.dmg | grep -E "Format:|Total Bytes" || true
           mkdir -p shots
           "$APP/Contents/MacOS/SmartSetter Chat" --remote-debugging-port=9222 > launch.log 2>&1 &
-          sleep 3
+          sleep 1.5
           screencapture -x shots/mac-1-splash.png || true
           node smartsetter/ci-frame-check.mjs wait
           sleep 10
