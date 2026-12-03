@@ -104,7 +104,7 @@ The page https://chat.smartsetter.io/downloads/ has the buttons and steps. Short
 ## Code signing policy
 
 Windows builds of SmartSetter Chat Desktop are to be signed through the SignPath Foundation program
-(application submitted, not active yet):
+(application in progress, not active yet):
 free code signing provided by [SignPath.io](https://about.signpath.io/), certificate by
 [SignPath Foundation](https://signpath.org/). The publisher shown on signed files is "SignPath Foundation".
 
