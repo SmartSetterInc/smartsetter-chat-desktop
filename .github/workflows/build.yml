@@ -229,6 +229,10 @@ jobs:
             pkill -9 -f "SmartSetter Chat.app" || true
             sleep 3
             pgrep -fl "SmartSetter Chat.app" || echo "Intel test app stopped $(date +%T)"
+            # The two builds have different ad-hoc signatures, so the Apple Silicon app would wait on a
+            # Keychain prompt for the "Safe Storage" key the Intel app created: start it fresh.
+            security delete-generic-password -s "SmartSetter Chat Safe Storage" >/dev/null 2>&1 || true
+            rm -rf "$HOME/Library/Application Support/SmartSetter Chat"
           else
             echo "Rosetta not available: Intel build not launch-tested"
           fi
@@ -317,6 +321,7 @@ jobs:
     runs-on: macos-latest
     timeout-minutes: 25
     steps:
+      - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
         with:
           name: mac
@@ -357,7 +362,29 @@ jobs:
           if xattr -lr "$APP" | grep -q com.apple.quarantine; then echo "quarantine flag present"; exit 1; fi
           test ! -e "$APP.old" && test ! -e "$APP.new"
           echo "### macOS auto-update: $BEFORE -> $NOW, relaunched (pid $NEW_PID)" >> "$GITHUB_STEP_SUMMARY"
+          mkdir -p shots
+          sleep 10
+          screencapture -x shots/mac-6-after-update.png || true
           pkill -x "SmartSetter Chat" || true
+          for i in $(seq 1 20); do pgrep -f "SmartSetter Chat.app" >/dev/null || break; sleep 1; done
+          # Does the updated app start normally (server view loads), or does it wait on a Keychain prompt
+          # (ad-hoc signatures differ per build, so the "Safe Storage" key's access list may not match)?
+          "$APP/Contents/MacOS/SmartSetter Chat" --remote-debugging-port=9222 > relaunch.log 2>&1 &
+          if CDP_WAIT_MS=90000 node smartsetter/ci-frame-check.mjs wait; then
+            echo "updated app starts and loads the server view: OK" | tee -a "$GITHUB_STEP_SUMMARY"
+          else
+            echo "::warning::updated app did not load the server view within 90 s (Keychain prompt?)"
+            echo "updated app did NOT load the server view within 90 s" >> "$GITHUB_STEP_SUMMARY"
+          fi
+          screencapture -x shots/mac-7-updated-app-start.png || true
+          tail -n 15 relaunch.log || true
+          pkill -x "SmartSetter Chat" || true
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: screenshots-update-mac
+          path: shots/
+          if-no-files-found: ignore
 
   test-update-windows:
     needs: [stage-test-feed]
@@ -400,7 +427,21 @@ jobs:
           if (-not $running) { throw 'the app did not start again after the update' }
           "running after update: $(($running | Select-Object -ExpandProperty Id) -join ',') (old $($p.Id))"
           "### Windows auto-update: $before -> $now, relaunched" | Out-File -Append $env:GITHUB_STEP_SUMMARY
-          $running | Stop-Process -Force
+          New-Item -ItemType Directory -Force shots | Out-Null
+          Start-Sleep -Seconds 10
+          Add-Type -AssemblyName System.Windows.Forms, System.Drawing
+          $b = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
+          $bmp = New-Object System.Drawing.Bitmap $b.Width, $b.Height
+          $g = [System.Drawing.Graphics]::FromImage($bmp)
+          $g.CopyFromScreen($b.Location, [System.Drawing.Point]::Empty, $b.Size)
+          $bmp.Save('shots\windows-6-after-update.png'); $g.Dispose(); $bmp.Dispose()
+          Get-Process -Name 'SmartSetter Chat' -ErrorAction SilentlyContinue | Stop-Process -Force
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: screenshots-update-windows
+          path: shots/
+          if-no-files-found: ignore
 
   cleanup-test-feed:
     needs: [stage-test-feed, test-update-mac, test-update-windows]
