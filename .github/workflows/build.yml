@@ -158,6 +158,13 @@ jobs:
         run: |
           npm run build-prod
           npx electron-builder --mac dmg zip --arm64 --x64 --publish=never
+          # Smallest DMG format: LZMA (ULMO, macOS 10.15+). electron-builder's schema only allows up to ULFO.
+          for d in release/SmartSetter-Chat-*.dmg; do
+            hdiutil convert "$d" -format ULMO -o "${d%.dmg}-ulmo.dmg" -quiet
+            mv -f "${d%.dmg}-ulmo.dmg" "$d"
+            rm -f "$d.blockmap"
+            hdiutil verify "$d" -quiet && echo "$d: $(hdiutil imageinfo "$d" | awk '/^Format:/{print $2}') $(stat -f%z "$d") bytes"
+          done
           ls -la release
       - name: DMG window screenshot and format sizes
         run: |
@@ -177,7 +184,7 @@ jobs:
           {
             echo "### macOS DMG format sizes (arm64 image converted)"
             echo "- built ($(hdiutil imageinfo "$DMG" | awk '/^Format:/{print $2}')): $(stat -f%z "$DMG") bytes"
-            for fmt in UDZO ULFO UDBZ ULMO; do
+            for fmt in UDZO ULFO UDBZ; do
               hdiutil convert "$DMG" -format "$fmt" -o "/tmp/cmp-$fmt.dmg" -quiet && echo "- $fmt: $(stat -f%z "/tmp/cmp-$fmt.dmg") bytes"
               rm -f "/tmp/cmp-$fmt.dmg"
             done
