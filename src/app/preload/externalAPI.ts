@@ -256,3 +256,62 @@ function getThemeValues() {
         codeTheme: style.getPropertyValue('--code-theme'),
     });
 }
+
+/****************************************************************************
+ * SmartSetter: Slack-style window frame.
+ * The server view fills the window, so the web app's own header (#global-header) is the
+ * title bar: draggable, with room for the macOS traffic lights or the Windows window buttons,
+ * and everything interactive stays clickable. On Windows/Linux a menu button opens the app menu.
+ ****************************************************************************
+ */
+const SMARTSETTER_OPEN_APP_MENU = 'smartsetter-open-app-menu';
+function smartSetterFrame() {
+    if (document.getElementById('ss-desktop-frame') || window.top !== window || window.location.pathname.includes('/plugins/')) {
+        return;
+    }
+    const platform = process.platform;
+    const root = document.documentElement;
+    root.classList.add('ss-desktop', `ss-${platform}`);
+
+    const style = document.createElement('style');
+    style.id = 'ss-desktop-frame';
+    style.textContent = `
+html.ss-desktop body::before {
+  content: ""; position: fixed; top: 0; left: 0; right: 0; height: 32px; z-index: 0;
+  -webkit-app-region: drag; pointer-events: none;
+}
+html.ss-desktop #global-header { -webkit-app-region: drag; }
+html.ss-desktop a, html.ss-desktop button, html.ss-desktop input, html.ss-desktop select, html.ss-desktop textarea,
+html.ss-desktop [role="button"], html.ss-desktop [role="menu"], html.ss-desktop [role="dialog"], html.ss-desktop .modal,
+html.ss-desktop #global-header [tabindex], html.ss-desktop #global-header img,
+html.ss-desktop #ss-app-menu { -webkit-app-region: no-drag; }
+html.ss-darwin #global-header { padding-left: 80px !important; }
+html.ss-darwin .hfroute-header { padding-left: 80px !important; }
+html.ss-win32 #global-header, html.ss-linux #global-header { padding-left: 44px !important; padding-right: 140px !important; }
+html.ss-win32 .hfroute-header, html.ss-linux .hfroute-header { padding-right: 140px !important; }
+#ss-app-menu {
+  position: fixed; top: 4px; left: 6px; width: 32px; height: 32px; z-index: 2147483000;
+  display: flex; align-items: center; justify-content: center; border: 0; border-radius: 6px;
+  background: transparent; color: rgba(255, 255, 255, .85); cursor: pointer; padding: 0;
+}
+#ss-app-menu:hover { background: rgba(255, 255, 255, .16); color: #fff; }
+html.ss-desktop:not(:has(#global-header)) #ss-app-menu { color: rgba(63, 14, 64, .8); }
+`;
+    (document.head || document.documentElement).appendChild(style);
+
+    if (platform !== 'darwin') {
+        const btn = document.createElement('button');
+        btn.id = 'ss-app-menu';
+        btn.type = 'button';
+        btn.title = 'Menu (Alt)';
+        btn.setAttribute('aria-label', 'Menu');
+        btn.innerHTML = '<svg width="16" height="16" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><rect x="2" y="3" width="12" height="1.6" rx=".8"/><rect x="2" y="7.2" width="12" height="1.6" rx=".8"/><rect x="2" y="11.4" width="12" height="1.6" rx=".8"/></svg>';
+        btn.addEventListener('click', () => ipcRenderer.send(SMARTSETTER_OPEN_APP_MENU));
+        document.body.appendChild(btn);
+    }
+}
+if (document.readyState === 'loading') {
+    window.addEventListener('DOMContentLoaded', smartSetterFrame);
+} else {
+    smartSetterFrame();
+}

@@ -5,6 +5,7 @@ import {ipcMain, type MenuItemConstructorOptions} from 'electron';
 
 import TabManager from 'app/tabs/tabManager';
 import {OPEN_SERVERS_DROPDOWN} from 'common/communication';
+import Config from 'common/config';
 import ServerManager from 'common/servers/serverManager';
 import ViewManager from 'common/views/viewManager';
 import {localizeMessage} from 'main/i18nManager';
@@ -26,7 +27,9 @@ export default function createWindowMenu(): MenuItemConstructorOptions {
             label: localizeMessage('main.menus.app.window.zoom', 'Zoom'),
         }, {type: 'separator'});
     }
-    if (ServerManager.hasServers()) {
+    // SmartSetter: one fixed server and one view; no server or tab items when server management is off.
+    const multiServer = Config.enableServerManagement;
+    if (multiServer && ServerManager.hasServers()) {
         windowSubMenu.push({
             label: localizeMessage('main.menus.app.window.showServers', 'Show Servers'),
             accelerator: `${process.platform === 'darwin' ? 'Cmd+Ctrl' : 'Ctrl+Shift'}+S`,
@@ -36,7 +39,7 @@ export default function createWindowMenu(): MenuItemConstructorOptions {
         });
     }
     const currentServerId = ServerManager.getCurrentServerId();
-    const serverItems = ServerManager.getOrderedServers().slice(0, 9).map((server, i) => {
+    const serverItems = (multiServer ? ServerManager.getOrderedServers() : []).slice(0, 9).map((server, i) => {
         const items: MenuItemConstructorOptions[] = [];
         items.push({
             label: server.name,
@@ -59,8 +62,10 @@ export default function createWindowMenu(): MenuItemConstructorOptions {
         return items;
     }).flat();
     windowSubMenu.push(...serverItems);
-    windowSubMenu.push({type: 'separator'});
-    if (currentServerId) {
+    if (multiServer) {
+        windowSubMenu.push({type: 'separator'});
+    }
+    if (multiServer && currentServerId) {
         windowSubMenu.push({
             label: localizeMessage('main.menus.app.window.selectNextTab', 'Select Next Tab'),
             accelerator: 'Ctrl+Tab',

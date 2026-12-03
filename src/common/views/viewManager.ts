@@ -107,6 +107,12 @@ export class ViewManager extends EventEmitter {
             return undefined;
         }
 
+        // SmartSetter: single-server build keeps exactly one tab per server (popout windows still work).
+        if (!Config.enableServerManagement && type === ViewType.TAB && this.serverPrimaryViews.has(server.id)) {
+            log.info('createView: extra tabs are disabled in this build');
+            return undefined;
+        }
+
         const newView = new MattermostView(server, type, initialPath, parentViewId, props);
         this.views.set(newView.id, newView);
 

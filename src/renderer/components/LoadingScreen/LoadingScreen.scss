@@ -36,3 +36,28 @@ body {
         transition: opacity 150ms 0ms ease-in, visibility 150ms 0ms step-end;
     }
 }
+
+// SmartSetter: branded splash, the logo inside a white spinner on aubergine.
+.LoadingScreen {
+    background: #4a154b;
+
+    .LoadingScreen__background {
+        display: none;
+    }
+
+    .LoadingAnimation {
+        --colour: #ffffff;
+    }
+
+    &::after {
+        content: 'SmartSetter Chat';
+        position: absolute;
+        top: calc(50% + 68px);
+        left: 0;
+        right: 0;
+        text-align: center;
+        color: #ffffff;
+        font: 600 20px 'Open Sans', -apple-system, 'Segoe UI', sans-serif;
+        letter-spacing: -0.01em;
+    }
+}

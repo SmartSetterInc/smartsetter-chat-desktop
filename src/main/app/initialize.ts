@@ -62,7 +62,7 @@ import PermissionsManager from 'main/security/permissionsManager';
 import PreAuthManager from 'main/security/preAuthManager';
 import sentryHandler from 'main/sentryHandler';
 import SessionAttributesManager from 'main/sessionAttributes/sessionAttributesManager';
-import {setSmartSetterAboutPanel} from 'main/smartsetterAbout';
+import {setSmartSetterAboutPanel, setSmartSetterAppMenuButton} from 'main/smartsetterAbout';
 import updateNotifier from 'main/updateNotifier';
 import UserActivityMonitor from 'main/UserActivityMonitor';
 
@@ -134,6 +134,7 @@ export async function initialize() {
 
     // initialization that should run once the app is ready
     setSmartSetterAboutPanel();
+    setSmartSetterAppMenuButton();
     initializeInterCommunicationEventListeners();
     await initializeAfterAppReady();
 }

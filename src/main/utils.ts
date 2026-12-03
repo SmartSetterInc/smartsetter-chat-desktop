@@ -62,7 +62,14 @@ export function getWindowBoundaries(win: BrowserWindow) {
     return getAdjustedWindowBoundaries(width, height);
 }
 
+export const SMARTSETTER_FULL_BLEED = true;
+
 export function getAdjustedWindowBoundaries(width: number, height: number) {
+    // SmartSetter: single-server app with a Slack-style frame. The server view fills the whole
+    // window (no top bar with server dropdown and tabs); the web app's own header is the title bar.
+    if (SMARTSETTER_FULL_BLEED) {
+        return {x: 0, y: 0, width, height};
+    }
     return {
         x: 0,
         y: TAB_BAR_HEIGHT,

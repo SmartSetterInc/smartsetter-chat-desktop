@@ -55,7 +55,7 @@ jobs:
           npm run build-prod
           npx electron-builder --win nsis --x64 --publish=never
           ls -la release
-      - name: Smoke test (package metadata and a 20 s launch)
+      - name: Smoke test (package metadata, launch, frame check, screenshots)
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
@@ -64,14 +64,37 @@ jobs:
           $vi = (Get-Item $exe).VersionInfo
           "ProductName=$($vi.ProductName) FileDescription=$($vi.FileDescription) CompanyName=$($vi.CompanyName) Version=$($vi.ProductVersion) Copyright=$($vi.LegalCopyright)"
           node smartsetter/inspect-asar.js release/win-unpacked/resources/app.asar
-          $p = Start-Process -FilePath $exe -ArgumentList '--disable-gpu' -PassThru
-          Start-Sleep -Seconds 20
+          Add-Type -AssemblyName System.Windows.Forms, System.Drawing
+          function Shot($path) {
+            $b = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
+            $bmp = New-Object System.Drawing.Bitmap $b.Width, $b.Height
+            $g = [System.Drawing.Graphics]::FromImage($bmp)
+            $g.CopyFromScreen($b.Location, [System.Drawing.Point]::Empty, $b.Size)
+            $bmp.Save($path); $g.Dispose(); $bmp.Dispose()
+          }
+          New-Item -ItemType Directory -Force shots | Out-Null
+          $p = Start-Process -FilePath $exe -ArgumentList '--remote-debugging-port=9222' -PassThru
+          Start-Sleep -Seconds 3
+          Shot 'shots\windows-1-splash.png'
+          node smartsetter/ci-frame-check.mjs wait
+          Start-Sleep -Seconds 10
+          Shot 'shots\windows-2-login.png'
+          node smartsetter/ci-frame-check.mjs check
+          $env:SSCHAT_CI_PASSWORD = '${{ secrets.SSCHAT_CI_PASSWORD }}'
+          node smartsetter/ci-frame-check.mjs login
+          Shot 'shots\windows-3-app.png'
           $alive = Get-Process -Name 'SmartSetter Chat' -ErrorAction SilentlyContinue
-          if (-not $alive) { throw 'app exited within 20 s' }
+          if (-not $alive) { throw 'app exited' }
           "running processes: $($alive.Count)"
           $alive | Stop-Process -Force
           $log = Join-Path $env:APPDATA 'SmartSetter Chat\logs\main.log'
           if (Test-Path $log) { Get-Content $log -Tail 40 }
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: screenshots-windows
+          path: shots/
+          if-no-files-found: ignore
       - uses: actions/upload-artifact@v4
         with:
           name: windows
@@ -102,7 +125,7 @@ jobs:
           npm run build-prod
           npx electron-builder --mac dmg --universal --publish=never
           ls -la release
-      - name: Smoke test (signature, architectures, metadata and a 20 s launch)
+      - name: Smoke test (signature, architectures, metadata, launch, frame check, screenshots)
         run: |
           set -euo pipefail
           APP="release/mac-universal/SmartSetter Chat.app"
@@ -114,11 +137,25 @@ jobs:
           /usr/libexec/PlistBuddy -c "Print :CFBundleIdentifier" -c "Print :CFBundleName" -c "Print :CFBundleShortVersionString" "$APP/Contents/Info.plist"
           node smartsetter/inspect-asar.js "$APP/Contents/Resources/app.asar"
           hdiutil imageinfo release/SmartSetter-Chat-*-mac-universal.dmg | grep -E "Format:|Total Bytes" || true
-          "$APP/Contents/MacOS/SmartSetter Chat" > launch.log 2>&1 &
-          sleep 20
+          mkdir -p shots
+          "$APP/Contents/MacOS/SmartSetter Chat" --remote-debugging-port=9222 > launch.log 2>&1 &
+          sleep 3
+          screencapture -x shots/mac-1-splash.png || true
+          node smartsetter/ci-frame-check.mjs wait
+          sleep 10
+          screencapture -x shots/mac-2-login.png || true
+          node smartsetter/ci-frame-check.mjs check
+          SSCHAT_CI_PASSWORD='${{ secrets.SSCHAT_CI_PASSWORD }}' node smartsetter/ci-frame-check.mjs login
+          screencapture -x shots/mac-3-app.png || true
           if pgrep -x "SmartSetter Chat" >/dev/null; then echo "app is running"; else echo "app exited"; cat launch.log; exit 1; fi
           pkill -x "SmartSetter Chat" || true
           tail -n 30 launch.log || true
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: screenshots-mac
+          path: shots/
+          if-no-files-found: ignore
       - uses: actions/upload-artifact@v4
         with:
           name: mac
@@ -189,7 +226,7 @@ jobs:
             echo "$n local=$(stat -c%s "$f") remote=$remote"
             test "$remote" = "$(stat -c%s "$f")"
           done
-          curl -fsS $B/ | grep -q "version <strong>$VERSION</strong>"
+          curl -fsS $B/ | grep -q "Version $VERSION &middot;"
           curl -fsS $B/install-mac.sh | head -3
           curl -fsS $B/install-windows.ps1 | head -3
           {

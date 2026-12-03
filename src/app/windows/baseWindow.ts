@@ -4,7 +4,7 @@
 import path from 'path';
 
 import type {BrowserWindowConstructorOptions, Input, WebContents} from 'electron';
-import {app, BrowserWindow, dialog, ipcMain} from 'electron';
+import {app, BrowserWindow, dialog, ipcMain, Menu} from 'electron';
 
 import {LoadingScreen} from 'app/views/loadingScreen';
 import {URLView} from 'app/views/urlView';
@@ -49,8 +49,9 @@ export default class BaseWindow {
             frame: useNativeTitleBar,
             titleBarStyle: useNativeTitleBar ? 'default' as const : 'hidden' as const,
             titleBarOverlay: useNativeTitleBar ? undefined : this.getTitleBarOverlay(),
-            trafficLightPosition: {x: 12, y: 12},
-            backgroundColor: '#000', // prevents blurry text: https://electronjs.org/docs/faq#the-font-looks-blurry-what-is-this-and-what-can-i-do
+            // SmartSetter: traffic lights centred in the 40px web header; aubergine behind the views.
+            trafficLightPosition: {x: 14, y: 13},
+            backgroundColor: '#3f0e40', // prevents blurry text: https://electronjs.org/docs/faq#the-font-looks-blurry-what-is-this-and-what-can-i-do
             webPreferences: {
                 disableBlinkFeatures: 'Auxclick',
                 preload: getLocalPreload('internalAPI.js'),
@@ -126,7 +127,12 @@ export default class BaseWindow {
         }
 
         if (input.type === 'keyUp' && this.altPressStatus === true) {
-            this.focusThreeDotMenu();
+            // SmartSetter: no top bar with a three-dot menu; Alt opens the app menu as a popup.
+            if (process.platform === 'darwin') {
+                this.focusThreeDotMenu();
+            } else {
+                Menu.getApplicationMenu()?.popup({window: this.win, x: 8, y: 40});
+            }
         }
     };
 
@@ -178,9 +184,10 @@ export default class BaseWindow {
     };
 
     private getTitleBarOverlay = () => {
+        // SmartSetter: transparent so the web app's aubergine header shows under white window buttons.
         return {
-            color: Config.darkMode ? 'rgba(25, 27, 31, 0)' : 'rgba(255, 255, 255, 0)',
-            symbolColor: Config.darkMode ? 'rgba(227, 228, 232, 0.64)' : 'rgba(63, 67, 80, 0.64)',
+            color: 'rgba(63, 14, 64, 0)',
+            symbolColor: '#ffffff',
             height: TAB_BAR_HEIGHT,
         };
     };

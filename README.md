@@ -18,6 +18,8 @@ license and notices in [LICENSE.txt](LICENSE.txt) and [NOTICE.txt](NOTICE.txt).
 | Server | One fixed server "SmartSetter" = https://chat.smartsetter.io; users can't add servers (`enableServerManagement: false`) | `src/common/config/buildConfig.ts` |
 | Updates | Checks `https://chat.smartsetter.io/downloads/latest.txt` hourly; "Download" opens our downloads page | `buildConfig.ts`, `src/main/updateNotifier.ts` |
 | Icons | App, tray, menu bar, DMG background, installer sidebar, loading logo, all made from `smartsetter/logo512.png` | `smartsetter/make-icons.py` writes `src/assets/**` |
+| Frame | Slack-style window: no server dropdown, tabs row or "+"; the web app fills the window and its header is the title bar (macOS traffic lights over it, Windows white window buttons over it, menu button at top left; Alt also opens the menu). One tab only; no server or tab items in menus | `src/main/utils.ts`, `src/app/windows/baseWindow.ts`, `src/app/preload/externalAPI.ts`, `src/renderer/components/MainPage.tsx`, `src/common/views/viewManager.ts`, `src/app/menus/appMenu/{file,window}.ts`, `src/main/smartsetterAbout.ts` |
+| Splash | Logo inside a white spinner on aubergine | `src/renderer/components/LoadingScreen/LoadingScreen.scss`, `LoadingAnimation.scss` |
 | About | "Built on Mattermost" with Mattermost's copyright and trademark note | `src/main/smartsetterAbout.ts` |
 | Installers | Windows: per-user NSIS `.exe`. macOS: universal `.dmg`, ad-hoc signed (no Apple certificate) | `electron-builder.ts`, `scripts/afterpack.js` |
 | CI | Upstream workflows removed (they need Mattermost's secrets); ours builds, publishes and tests | `.github/workflows/build.yml` |
@@ -91,7 +93,13 @@ above. To remove them:
 - Windows: an OV/EV code signing certificate (or Azure Trusted Signing) and `win.azureSignOptions`
   or `CSC_LINK`. SmartScreen reputation still builds up over time with OV.
 
-## CI secrets
+## CI secrets and screenshots
+
+The build jobs launch the app with `--remote-debugging-port`, check the frame over CDP
+(`smartsetter/ci-frame-check.mjs`), sign in as the CI account `desktop-ci` (member of the
+SmartSetter Guests team only; password in the `SSCHAT_CI_PASSWORD` secret) and save screenshots
+as the `screenshots-windows` / `screenshots-mac` artifacts.
+
 
 `SSCHAT_SSH_KEY` (deploy key `github-actions-desktop@smartsetter-chat-desktop` in ubuntu's
 authorized_keys on the chat server) and `SSCHAT_KNOWN_HOSTS`.

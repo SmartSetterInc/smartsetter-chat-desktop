@@ -16,6 +16,9 @@ import TabBar from './TabBar';
 
 import {playSound} from '../notificationSounds';
 
+// SmartSetter: single-server build, the web app fills the window like Slack.
+const SHOW_SERVER_AND_TABS = false;
+
 enum Status {
     LOADING = 1,
     DONE = 2,
@@ -518,7 +521,8 @@ class MainPage extends React.PureComponent<Props, State> {
                 errorMessage={tabStatus?.extra?.error}
                 errorUrl={tabStatus?.extra?.url}
             >
-                {activeServer && (
+                {/* SmartSetter: no server dropdown and no tabs row (single server, Slack-style frame). */}
+                {SHOW_SERVER_AND_TABS && activeServer && (
                     <>
                         <ServerDropdownButton
                             isDisabled={this.state.modalOpen && !this.state.isServerModalOpen}
@@ -532,7 +536,7 @@ class MainPage extends React.PureComponent<Props, State> {
                         />
                     </>
                 )}
-                {tabsRow}
+                {SHOW_SERVER_AND_TABS && tabsRow}
                 <DeveloperModeIndicator
                     developerMode={this.state.developerMode}
                 />

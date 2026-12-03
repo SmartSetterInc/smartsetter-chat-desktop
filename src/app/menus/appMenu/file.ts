@@ -77,7 +77,8 @@ function isMainWindowContentFocused() {
 function getBaseFileMenu(): MenuItemConstructorOptions[] {
     const baseFileMenu: MenuItemConstructorOptions[] = [];
     const currentServerId = ServerManager.getCurrentServerId();
-    if (currentServerId) {
+    // SmartSetter: single window and single tab when server management is off.
+    if (currentServerId && Config.enableServerManagement) {
         baseFileMenu.push({
             label: localizeMessage('main.menus.app.window.newWindow', 'New Window'),
             accelerator: 'CmdOrCtrl+N',

@@ -5,117 +5,175 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Download SmartSetter Chat</title>
 <link rel="icon" type="image/png" href="/branding/logo-128.png">
+<!-- Design: Stitch project "SmartSetter Chat desktop (#230)", screen "Download SmartSetter Chat". -->
 <style>
-  :root { --brand: #611f69; --brand-dark: #4a154b; --ink: #1f1a33; --muted: #5c566b; --line: #e8e1ee; }
+  :root {
+    --aubergine: #4a154b; --brand: #611f69; --mention: #cd2553; --ink: #1d1c1d; --muted: #5e5d60;
+    --line: rgba(29, 28, 29, .08); --soft: #f7f2f3; --green: #007a5a; --green-bg: #e6f4ea;
+  }
   * { box-sizing: border-box; }
-  body { margin: 0; font-family: "Open Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
-         color: var(--ink); background: linear-gradient(135deg, #f6f0ff 0%, #fff 45%, #fff0fb 100%); min-height: 100vh; }
-  header { max-width: 980px; margin: 0 auto; padding: 28px 24px 8px; display: flex; align-items: center; gap: 10px; }
-  header a { display: inline-flex; align-items: center; gap: 10px; text-decoration: none; color: var(--ink); }
-  header img { width: 36px; height: 36px; border-radius: 9px; }
-  header span { font-weight: 700; font-size: 22px; }
-  main { max-width: 980px; margin: 0 auto; padding: 16px 24px 48px; }
-  h1 { font-size: 30px; margin: 18px 0 6px; }
-  .lead { color: var(--muted); margin: 0 0 24px; }
-  .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 20px; }
-  .card { background: #fff; border-top: 4px solid var(--brand); border-radius: 12px; padding: 24px;
-          box-shadow: 0 2px 10px rgba(63, 14, 64, .08); }
-  .card h2 { margin: 0 0 4px; font-size: 20px; display: flex; align-items: center; gap: 8px; }
-  .meta { color: var(--muted); font-size: 13px; margin: 0 0 16px; }
-  .btn { display: inline-block; background: var(--brand); color: #fff; text-decoration: none; font-weight: 600;
-         padding: 11px 18px; border-radius: 6px; }
-  .btn:hover { background: var(--brand-dark); }
-  .btn.secondary { background: #fff; color: var(--brand); border: 1px solid var(--brand); }
-  .btn.secondary:hover { background: #f8f1f9; }
-  h3 { font-size: 15px; margin: 20px 0 6px; }
-  .tag { font-size: 11px; font-weight: 700; color: #fff; background: #2e7d32; border-radius: 10px; padding: 2px 8px; vertical-align: middle; }
-  pre { background: #1f1a33; color: #fff; padding: 10px 12px; border-radius: 6px; overflow-x: auto; font-size: 13px; margin: 6px 0;
-        white-space: pre-wrap; word-break: break-all; }
-  ol { padding-left: 20px; margin: 6px 0; }
-  li { margin: 3px 0; font-size: 14px; }
-  .note { font-size: 13px; color: var(--muted); }
-  .server { font-family: ui-monospace, Menlo, Consolas, monospace; background: #f3edf5; padding: 2px 6px; border-radius: 4px; }
-  .stores { display: flex; gap: 10px; flex-wrap: wrap; margin: 10px 0; }
-  footer { max-width: 980px; margin: 0 auto; padding: 0 24px 32px; color: var(--muted); font-size: 12px; }
-  footer a { color: var(--brand); }
+  body { margin: 0; color: var(--ink); font: 16px/1.5 "Open Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+         background: linear-gradient(160deg, #f6f0ff 0%, #ffffff 45%, #fff0fb 100%); min-height: 100vh; }
+  a { color: var(--brand); }
+  code, pre, .mono { font-family: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
+
+  .topnav { background: var(--aubergine); color: #fff; }
+  .topnav .in { max-width: 1140px; margin: 0 auto; padding: 0 24px; height: 60px; display: flex; align-items: center; justify-content: space-between; }
+  .brand { display: inline-flex; align-items: center; gap: 10px; color: #fff; text-decoration: none; font-weight: 700; font-size: 18px; }
+  .brand img { width: 32px; height: 32px; border-radius: 8px; }
+  .navpill { color: var(--aubergine); background: #fff; border-radius: 6px; padding: 5px 12px; font-size: 13px; font-weight: 700; text-decoration: none; }
+
+  main { max-width: 1140px; margin: 0 auto; padding: 48px 24px 24px; }
+  .hero { text-align: center; margin-bottom: 40px; }
+  .version { display: inline-flex; align-items: center; gap: 8px; background: #fff; border: 1px solid var(--line); border-radius: 999px;
+             padding: 4px 14px; font-size: 12px; font-weight: 600; letter-spacing: .04em; text-transform: uppercase; color: var(--muted); }
+  .version::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: var(--brand); }
+  h1 { font-size: 44px; line-height: 1.15; letter-spacing: -.02em; margin: 18px 0 10px; }
+  .sub { color: var(--muted); font-size: 18px; max-width: 640px; margin: 0 auto; }
+  .sub code { background: #fff; border: 1px solid var(--line); border-radius: 6px; padding: 1px 6px; font-size: 14px; color: var(--ink); }
+
+  .grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 24px; }
+  @media (max-width: 860px) { .grid { grid-template-columns: 1fr; } h1 { font-size: 32px; } }
+  .card { background: #fff; border: 1px solid var(--line); border-radius: 16px; padding: 28px; box-shadow: 0 4px 20px rgba(74, 21, 75, .06);
+          transition: box-shadow .2s, border-color .2s; display: flex; flex-direction: column; gap: 18px; }
+  .card:hover { box-shadow: 0 8px 28px rgba(74, 21, 75, .10); border-color: rgba(97, 31, 105, .25); }
+  .os { display: flex; align-items: center; gap: 14px; }
+  .os .tile { width: 44px; height: 44px; border-radius: 10px; background: #f6eef6; color: var(--brand); display: flex; align-items: center; justify-content: center; }
+  .os h2 { margin: 0; font-size: 22px; letter-spacing: -.01em; }
+  .os p { margin: 0; color: var(--muted); font-size: 14px; }
+
+  .easy { background: var(--soft); border-radius: 12px; padding: 16px; }
+  .easy .row { display: flex; align-items: center; justify-content: space-between; margin-bottom: 10px; }
+  .easy .row b { font-size: 14px; }
+  .easy p { margin: 10px 0 0; font-size: 13px; color: var(--muted); }
+  .pill { display: inline-flex; align-items: center; gap: 6px; background: var(--green-bg); color: var(--green); border-radius: 999px;
+          padding: 2px 10px; font-size: 12px; font-weight: 600; }
+  .pill::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: var(--green); }
+  .code { position: relative; background: #1d1c1d; color: #f8f8f8; border-radius: 12px; padding: 14px 84px 14px 16px; font-size: 13px; line-height: 1.55;
+          white-space: pre-wrap; word-break: break-all; margin: 0; }
+  .copy { position: absolute; top: 10px; right: 10px; border: 0; border-radius: 6px; background: rgba(255, 255, 255, .12); color: #fff;
+          font: 600 12px "Open Sans", sans-serif; padding: 5px 10px; cursor: pointer; }
+  .copy:hover { background: rgba(255, 255, 255, .22); }
+  .copy.done { background: var(--green); }
+
+  .btn { display: flex; align-items: center; justify-content: center; gap: 8px; background: var(--brand); color: #fff; text-decoration: none;
+         font-weight: 600; font-size: 15px; padding: 13px 20px; border-radius: 8px; }
+  .btn:hover { background: var(--aubergine); }
+  .btn small { font-weight: 400; opacity: .8; }
+
+  .steps { background: var(--soft); border-radius: 12px; padding: 16px 18px; font-size: 14px; }
+  .steps b.t { display: block; margin-bottom: 6px; }
+  .steps ol { margin: 0; padding-left: 20px; }
+  .steps li { margin: 4px 0; }
+
+  .wide { margin-top: 24px; flex-direction: row; align-items: center; justify-content: space-between; gap: 24px; flex-wrap: wrap; }
+  .wide h2 { margin: 0 0 6px; font-size: 22px; display: flex; align-items: center; gap: 10px; }
+  .wide p { margin: 0 0 12px; color: var(--muted); }
+  .server { display: inline-flex; align-items: center; gap: 10px; background: var(--soft); border-radius: 8px; padding: 6px 8px 6px 12px; font-size: 13px; }
+  .server button { border: 0; background: transparent; color: var(--brand); font: 600 12px "Open Sans", sans-serif; cursor: pointer; }
+  .stores { display: flex; gap: 12px; flex-wrap: wrap; }
+  .store { display: inline-flex; align-items: center; gap: 10px; background: #1d1c1d; color: #fff; text-decoration: none; border-radius: 10px;
+           padding: 8px 16px; min-width: 160px; }
+  .store:hover { background: #000; }
+  .store span { display: flex; flex-direction: column; line-height: 1.15; }
+  .store small { font-size: 10px; opacity: .85; }
+  .store b { font-size: 16px; }
+
+  .updates { margin-top: 24px; background: var(--soft); border-radius: 16px; padding: 22px 26px; font-size: 14px; color: var(--muted); }
+  .updates h3 { margin: 0 0 6px; color: var(--ink); font-size: 16px; }
+  .updates .sums { margin-top: 14px; font-size: 12px; line-height: 1.7; word-break: break-all; }
+  .updates .sums b { letter-spacing: .06em; text-transform: uppercase; font-size: 11px; }
+  footer { text-align: center; color: var(--muted); font-size: 13px; padding: 40px 24px; }
 </style>
 </head>
 <body>
-<header><a href="/"><img src="/branding/logo-128.png" alt=""><span>SmartSetter Chat</span></a></header>
+<header class="topnav"><div class="in">
+  <a class="brand" href="/"><img src="/branding/logo-128.png" alt="">SmartSetter Chat</a>
+  <a class="navpill" href="#windows">Download</a>
+</div></header>
+
 <main>
-  <h1>Download SmartSetter Chat</h1>
-  <p class="lead">Desktop app version <strong>{{VERSION}}</strong> ({{DATE}}). It opens <span class="server">https://chat.smartsetter.io</span> by itself; just sign in.</p>
+  <section class="hero">
+    <span class="version">Version {{VERSION}} &middot; {{DATE}}</span>
+    <h1>Download SmartSetter Chat</h1>
+    <p class="sub">The desktop app opens <code>https://chat.smartsetter.io</code> by itself; just sign in.</p>
+  </section>
 
   <div class="grid">
     <section class="card" id="windows">
-      <h2>Windows</h2>
-      <p class="meta">Windows 10 and 11, 64-bit. {{WIN_SIZE}}</p>
-
-      <h3>Easiest: one line in PowerShell <span class="tag">no warning</span></h3>
-      <p class="note">Open PowerShell (Start menu, type PowerShell), paste this line and press Enter:</p>
-      <pre>irm https://chat.smartsetter.io/downloads/install-windows.ps1 | iex</pre>
-      <p class="note">It downloads the latest installer, installs it for your Windows user (no admin needed) and opens the app.</p>
-
-      <h3>Or download the installer</h3>
-      <p><a class="btn" href="{{WIN_FILE}}">Download for Windows (.exe)</a></p>
-      <ol>
-        <li>Open the downloaded <b>{{WIN_FILE}}</b>.</li>
-        <li>Windows may show "Windows protected your PC". Click <b>More info</b>, then <b>Run anyway</b>.
-            (The app isn't code-signed yet, so Windows doesn't know the publisher.)</li>
-        <li>Follow the installer. SmartSetter Chat starts from the Start menu or the desktop icon.</li>
-      </ol>
+      <div class="os">
+        <div class="tile"><svg width="22" height="22" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M3 5.5 10.5 4.4v7.1H3zM11.5 4.3 21 3v8.5h-9.5zM3 12.5h7.5v7.1L3 18.5zM11.5 12.5H21V21l-9.5-1.3z"/></svg></div>
+        <div><h2>Windows</h2><p>Windows 10 and 11, 64-bit &middot; {{WIN_SIZE}}</p></div>
+      </div>
+      <div class="easy">
+        <div class="row"><b>Easiest: one line in PowerShell</b><span class="pill">No warning</span></div>
+        <pre class="code">irm https://chat.smartsetter.io/downloads/install-windows.ps1 | iex<button class="copy" type="button">Copy</button></pre>
+        <p>Start menu &gt; type PowerShell &gt; paste &gt; Enter. Installs for your user (no admin) and opens the app.</p>
+      </div>
+      <a class="btn" href="{{WIN_FILE}}"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><path d="M12 4v11m0 0-4.5-4.5M12 15l4.5-4.5M5 20h14"/></svg>Download for Windows (.exe)</a>
+      <div class="steps">
+        <b class="t">If you download the installer: Windows warns once</b>
+        <ol>
+          <li>Open the downloaded <b>{{WIN_FILE}}</b>.</li>
+          <li>On "Windows protected your PC", click <b>More info</b>.</li>
+          <li>Click <b>Run anyway</b> and follow the installer.</li>
+        </ol>
+      </div>
     </section>
 
     <section class="card" id="mac">
-      <h2>macOS</h2>
-      <p class="meta">Apple Silicon and Intel (one universal app), macOS 12 or later. {{MAC_SIZE}}</p>
-
-      <h3>Easiest: one line in Terminal <span class="tag">no warning</span></h3>
-      <p class="note">Open Terminal (Spotlight, type Terminal), paste this line and press Enter:</p>
-      <pre>curl -fsSL https://chat.smartsetter.io/downloads/install-mac.sh | bash</pre>
-      <p class="note">It downloads the latest app, copies it to Applications, clears the "downloaded from the internet" flag and opens it. It may ask for your Mac password if Applications needs it.</p>
-
-      <h3>Or download the disk image</h3>
-      <p><a class="btn" href="{{MAC_FILE}}">Download for Mac (.dmg)</a></p>
-      <ol>
-        <li>Open the .dmg and drag <b>SmartSetter Chat</b> into <b>Applications</b>.</li>
-        <li>Open SmartSetter Chat from Applications. The first time, macOS says it can't check the app for malware
-            (it isn't notarized by Apple yet). Click <b>Done</b> (or Cancel).</li>
-        <li><b>macOS 15 Sequoia and later:</b> open <b>System Settings &gt; Privacy &amp; Security</b>, scroll down to
-            "SmartSetter Chat was blocked", click <b>Open Anyway</b> and confirm with your password.</li>
-        <li><b>macOS 14 and earlier:</b> right-click (or Control-click) the app in Applications, choose <b>Open</b>, then <b>Open</b>.</li>
-        <li>After that it opens normally.</li>
-      </ol>
-    </section>
-  </div>
-
-  <div class="grid" style="margin-top:20px">
-    <section class="card" id="mobile">
-      <h2>Phone (iPhone and Android)</h2>
-      <p class="meta">We use the official Mattermost app.</p>
-      <div class="stores">
-        <a class="btn" href="https://apps.apple.com/us/app/mattermost/id1257222717">App Store (iPhone, iPad)</a>
-        <a class="btn" href="https://play.google.com/store/apps/details?id=com.mattermost.rn">Google Play (Android)</a>
+      <div class="os">
+        <div class="tile"><svg width="22" height="22" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M16.4 12.6c0-2.5 2-3.6 2.1-3.7-1.2-1.7-3-1.9-3.6-2-1.5-.2-3 .9-3.8.9-.8 0-2-.9-3.3-.8-1.7 0-3.3 1-4.2 2.5-1.8 3.1-.5 7.7 1.3 10.2.9 1.2 1.9 2.6 3.2 2.6 1.3-.1 1.8-.8 3.3-.8 1.5 0 2 .8 3.3.8 1.4 0 2.3-1.3 3.1-2.5 1-1.4 1.4-2.8 1.4-2.9 0 0-2.8-1.1-2.8-4.3zM14 5.2c.7-.8 1.2-2 1-3.2-1 .1-2.2.7-2.9 1.5-.6.7-1.2 1.9-1 3.1 1.1.1 2.2-.6 2.9-1.4z"/></svg></div>
+        <div><h2>macOS</h2><p>Apple Silicon and Intel, macOS 12 or later &middot; {{MAC_SIZE}}</p></div>
       </div>
-      <ol>
-        <li>Install <b>Mattermost</b> and open it.</li>
-        <li>Server URL: <span class="server">https://chat.smartsetter.io</span>, display name: SmartSetter.</li>
-        <li>Sign in with your SmartSetter Chat account and allow notifications.</li>
-      </ol>
-    </section>
-
-    <section class="card" id="updates">
-      <h2>Updates</h2>
-      <p class="note">The desktop app checks this page once an hour. When a new version is out it shows a notice;
-         click it to come back here, then run the one-line installer again or download the new file.
-         Your sign-in and settings are kept.</p>
-      <p class="note">Checksums (SHA-256):<br>Windows: <code>{{WIN_SHA}}</code><br>Mac: <code>{{MAC_SHA}}</code></p>
+      <div class="easy">
+        <div class="row"><b>Easiest: one line in Terminal</b><span class="pill">No warning</span></div>
+        <pre class="code">curl -fsSL https://chat.smartsetter.io/downloads/install-mac.sh | bash<button class="copy" type="button">Copy</button></pre>
+        <p>Spotlight &gt; type Terminal &gt; paste &gt; Enter. Copies the app to Applications and opens it (may ask for your Mac password).</p>
+      </div>
+      <a class="btn" href="{{MAC_FILE}}"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><path d="M12 4v11m0 0-4.5-4.5M12 15l4.5-4.5M5 20h14"/></svg>Download for Mac (.dmg)</a>
+      <div class="steps">
+        <b class="t">If you download the .dmg: macOS asks once</b>
+        <ol>
+          <li>Open the .dmg and drag <b>SmartSetter Chat</b> into <b>Applications</b>, then open it. When macOS says it can't check the app, click <b>Done</b>.</li>
+          <li><b>macOS 15 Sequoia and later:</b> System Settings &gt; Privacy &amp; Security, scroll down, click <b>Open Anyway</b> next to SmartSetter Chat and enter your password.</li>
+          <li><b>macOS 14 and earlier:</b> right-click the app in Applications &gt; <b>Open</b> &gt; <b>Open</b>.</li>
+        </ol>
+      </div>
     </section>
   </div>
+
+  <section class="card wide" id="mobile">
+    <div>
+      <h2><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#611f69" stroke-width="2" aria-hidden="true"><rect x="6" y="2.5" width="12" height="19" rx="2.5"/><path d="M10.5 18.5h3"/></svg>On your phone</h2>
+      <p>Install the official Mattermost app, then add our server and sign in.</p>
+      <span class="server mono">Server URL: https://chat.smartsetter.io <button class="copyurl" type="button" data-copy="https://chat.smartsetter.io">Copy</button></span>
+    </div>
+    <div class="stores">
+      <a class="store" href="https://apps.apple.com/us/app/mattermost/id1257222717"><svg width="22" height="22" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M16.4 12.6c0-2.5 2-3.6 2.1-3.7-1.2-1.7-3-1.9-3.6-2-1.5-.2-3 .9-3.8.9-.8 0-2-.9-3.3-.8-1.7 0-3.3 1-4.2 2.5-1.8 3.1-.5 7.7 1.3 10.2.9 1.2 1.9 2.6 3.2 2.6 1.3-.1 1.8-.8 3.3-.8 1.5 0 2 .8 3.3.8 1.4 0 2.3-1.3 3.1-2.5 1-1.4 1.4-2.8 1.4-2.9 0 0-2.8-1.1-2.8-4.3zM14 5.2c.7-.8 1.2-2 1-3.2-1 .1-2.2.7-2.9 1.5-.6.7-1.2 1.9-1 3.1 1.1.1 2.2-.6 2.9-1.4z"/></svg><span><small>Download on the</small><b>App Store</b></span></a>
+      <a class="store" href="https://play.google.com/store/apps/details?id=com.mattermost.rn"><svg width="20" height="22" viewBox="0 0 20 22" fill="currentColor" aria-hidden="true"><path d="M1 1.2 11.3 11 1 20.8c-.4-.2-.6-.6-.6-1.1V2.3c0-.5.2-.9.6-1.1zM12.4 12.1l2.6 2.5-11.2 6.3zM15 7.4l-2.6 2.5L3.8 1.1zM16.2 8.1l3 1.7c.8.5.8 1.8 0 2.3l-3 1.7-2.8-2.8z"/></svg><span><small>GET IT ON</small><b>Google Play</b></span></a>
+    </div>
+  </section>
+
+  <section class="updates" id="updates">
+    <h3>Updates</h3>
+    SmartSetter Chat checks this page every hour. When a new version is out, it shows a notice; run the one-line installer
+    again or download the new file. Your sign-in and settings are kept.
+    <div class="sums mono"><b>SHA-256 checksums</b><br>Windows (.exe): {{WIN_SHA}}<br>macOS (.dmg): {{MAC_SHA}}</div>
+  </section>
 </main>
-<footer>
-  SmartSetter Chat is built on <a href="https://github.com/mattermost/desktop">Mattermost Desktop</a> (open source, Apache-2.0).
-  Mattermost is a trademark of Mattermost, Inc. Back to <a href="/">chat.smartsetter.io</a>.
-</footer>
+
+<footer>SmartSetter Chat is built on <a href="https://github.com/mattermost/desktop">Mattermost Desktop</a> (open source, Apache-2.0).
+  Mattermost is a trademark of Mattermost, Inc. &middot; <a href="/">Back to chat.smartsetter.io</a></footer>
+
+<script>
+  function flash(btn) { var t = btn.textContent; btn.textContent = 'Copied'; btn.classList.add('done'); setTimeout(function () { btn.textContent = t; btn.classList.remove('done'); }, 1500); }
+  document.querySelectorAll('.copy').forEach(function (b) {
+    b.addEventListener('click', function () { var txt = b.parentNode.firstChild.textContent.trim(); navigator.clipboard.writeText(txt).then(function () { flash(b); }); });
+  });
+  document.querySelectorAll('.copyurl').forEach(function (b) {
+    b.addEventListener('click', function () { navigator.clipboard.writeText(b.getAttribute('data-copy')).then(function () { flash(b); }); });
+  });
+</script>
 </body>
 </html>

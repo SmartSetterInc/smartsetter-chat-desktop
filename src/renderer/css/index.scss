@@ -164,3 +164,9 @@ body {
     }
   }
 }
+
+// SmartSetter: when the main window's own top bar is visible (server unreachable, error page),
+// it is an aubergine title bar like the web header.
+.topBar > .topBar-bg {
+  background-color: #3f0e40 !important;
+}
