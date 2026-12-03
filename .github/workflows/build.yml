@@ -25,7 +25,9 @@ env:
 
 jobs:
   build-windows:
-    runs-on: windows-latest
+    # windows-2022: node-gyp in this Electron toolchain doesn't recognise the Visual Studio 18
+    # on windows-latest yet (same image upstream uses).
+    runs-on: windows-2022
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
@@ -106,6 +108,7 @@ jobs:
           APP="release/mac-universal/SmartSetter Chat.app"
           test -d "$APP"
           codesign -dv --verbose=2 "$APP" 2>&1 | grep -E "Identifier|Signature|TeamIdentifier|flags"
+          codesign -d --entitlements - "$APP" 2>/dev/null | grep -o "com.apple[a-z.-]*" || true
           codesign --verify --deep --strict "$APP" && echo "codesign verify: OK"
           lipo -archs "$APP/Contents/MacOS/SmartSetter Chat"
           /usr/libexec/PlistBuddy -c "Print :CFBundleIdentifier" -c "Print :CFBundleName" -c "Print :CFBundleShortVersionString" "$APP/Contents/Info.plist"

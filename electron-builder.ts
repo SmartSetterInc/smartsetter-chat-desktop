@@ -145,7 +145,10 @@ const config = {
         ],
         hardenedRuntime: false,
         gatekeeperAssess: false,
-        entitlements: './resources/mac/entitlements.mac.plist',
+        // SmartSetter: upstream's list minus com.apple.developer.usernotifications.communication,
+        // a restricted entitlement that needs a provisioning profile; with an ad-hoc signature
+        // macOS kills the app at launch (SIGKILL) if it is present.
+        entitlements: './smartsetter/entitlements.mac.plist',
         entitlementsInherit: './resources/mac/entitlements.mac.inherit.plist',
         extendInfo: {
             NSMicrophoneUsageDescription: 'Microphone access is used to capture audio for voice communication and recordings.',
