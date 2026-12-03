@@ -225,16 +225,19 @@ jobs:
             fi
             pkill -x "SmartSetter Chat" || true
             # wait until every process (helpers too) is gone, or the next start loses the single-instance lock
-            for i in $(seq 1 30); do pgrep -f "SmartSetter Chat.app" >/dev/null || break; sleep 1; done
-            sleep 2
+            for i in $(seq 1 20); do pgrep -f "SmartSetter Chat.app" >/dev/null || break; sleep 1; done
+            pkill -9 -f "SmartSetter Chat.app" || true
+            sleep 3
+            pgrep -fl "SmartSetter Chat.app" || echo "Intel test app stopped $(date +%T)"
           else
             echo "Rosetta not available: Intel build not launch-tested"
           fi
           APP="release/mac-arm64/SmartSetter Chat.app"
+          echo "starting the Apple Silicon app $(date +%T)"
           "$APP/Contents/MacOS/SmartSetter Chat" --remote-debugging-port=9222 > launch.log 2>&1 &
           sleep 1.5
           screencapture -x shots/mac-1-splash.png || true
-          node smartsetter/ci-frame-check.mjs wait
+          CDP_WAIT_MS=120000 node smartsetter/ci-frame-check.mjs wait || { echo "no server view $(date +%T)"; tail -n 40 launch.log; exit 1; }
           sleep 10
           screencapture -x shots/mac-2-login.png || true
           node smartsetter/ci-frame-check.mjs check

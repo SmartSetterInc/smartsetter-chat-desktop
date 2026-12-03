@@ -93,9 +93,9 @@ function shot(name) {
     const file = path.join(dir, `${prefix}-${name}.png`);
     try {
         if (isMac) {
-            execFileSync('screencapture', ['-x', file]);
+            execFileSync('screencapture', ['-x', file], {timeout: 30000});
         } else {
-            execFileSync('pwsh', ['-NoProfile', '-File', 'smartsetter/ci-shot.ps1', file]);
+            execFileSync('pwsh', ['-NoProfile', '-File', 'smartsetter/ci-shot.ps1', file], {timeout: 30000});
         }
         console.log('screenshot', file);
     } catch (e) {
@@ -107,9 +107,9 @@ function shot(name) {
 // unlike CDP Input events which go straight into the page).
 function osClick(x, y) {
     if (isMac) {
-        execFileSync(process.env.CLICK_BIN || '/tmp/ci-click', [String(Math.round(x)), String(Math.round(y))]);
+        execFileSync(process.env.CLICK_BIN || '/tmp/ci-click', [String(Math.round(x)), String(Math.round(y))], {timeout: 30000});
     } else {
-        execFileSync('pwsh', ['-NoProfile', '-File', 'smartsetter/ci-click.ps1', String(Math.round(x)), String(Math.round(y))]);
+        execFileSync('pwsh', ['-NoProfile', '-File', 'smartsetter/ci-click.ps1', String(Math.round(x)), String(Math.round(y))], {timeout: 30000});
     }
 }
 
@@ -155,12 +155,26 @@ async function closeMenus(t) {
     await sleep(600);
 }
 
+// The app's own first-run "Permission Requested" modal (a separate view over the whole window)
+// takes every OS click; answer it like a person would.
+async function dismissAppModals() {
+    for (const m of (await targets()).filter((x) => x.type === 'page' && x.url.startsWith('mattermost-desktop://renderer/') && !(/index\.html|loadingScreen|dropdown/i).test(x.url))) {
+        const clicked = await evaluate(m, `(() => { const b = [...document.querySelectorAll('button')].find((x) => /^(Deny|Allow|OK|Close)$/i.test(x.textContent.trim()) && x.offsetParent); if (b) { b.click(); return b.textContent.trim(); } return null; })()`).catch(() => null);
+        if (clicked) {
+            console.log(`dismissed app modal ${m.url} with "${clicked}"`);
+            await sleep(1000);
+        }
+    }
+}
+
 async function clickTest() {
     const t = await serverTarget();
+    await dismissAppModals();
     if (!(await waitFor(t, `Boolean(document.getElementById('switchProductMenuButton'))`, 30000))) {
         throw new Error('header with the product menu button did not show up');
     }
     await sleep(1500); // let the MutationObserver fallback run
+    shot('3b-app-ready');
 
     // 1. computed -webkit-app-region
     const checks = {
