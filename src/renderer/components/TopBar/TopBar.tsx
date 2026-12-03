@@ -14,9 +14,12 @@ type Props = {
     title?: string;
     openMenu: () => void;
     openPopoutMenu?: () => void;
+
+    // SmartSetter: true while the server view covers this bar (see index.scss .ss-view-over).
+    viewOver?: boolean;
 }
 
-const TopBar = ({children, title, openMenu, openPopoutMenu}: Props) => {
+const TopBar = ({children, title, openMenu, openPopoutMenu, viewOver}: Props) => {
     const intl = useIntl();
     const {config} = useConfig();
     const [fullScreen, setFullScreen] = useState(false);
@@ -55,6 +58,7 @@ const TopBar = ({children, title, openMenu, openPopoutMenu}: Props) => {
     const topBarClassName = classNames('topBar', {
         macOS: window.process.platform === 'darwin',
         fullScreen,
+        'ss-view-over': viewOver,
     });
 
     return (

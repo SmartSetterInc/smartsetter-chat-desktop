@@ -520,6 +520,12 @@ class MainPage extends React.PureComponent<Props, State> {
                 errorState={errorState}
                 errorMessage={tabStatus?.extra?.error}
                 errorUrl={tabStatus?.extra?.url}
+
+                // SmartSetter: while the server view is shown it covers this window's top bar.
+                // Electron still applies drag regions of covered web contents (electron#41002),
+                // so the bar must not be a drag region then, or it swallows the clicks on the
+                // web header (product menu, search, icons) that sits over it.
+                viewOver={!SHOW_SERVER_AND_TABS && tabStatus?.status === Status.DONE}
             >
                 {/* SmartSetter: no server dropdown and no tabs row (single server, Slack-style frame). */}
                 {SHOW_SERVER_AND_TABS && activeServer && (

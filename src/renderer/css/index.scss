@@ -165,6 +165,14 @@ body {
   }
 }
 
+// SmartSetter: the server view covers this bar (full-bleed frame). Electron applies drag regions
+// of covered web contents too (electron#41002), so the covered bar must not drag, or clicks on the
+// web app's header above it never arrive. The web header is the drag region instead.
+.topBar.ss-view-over,
+.topBar.ss-view-over * {
+  -webkit-app-region: no-drag !important;
+}
+
 // SmartSetter: when the main window's own top bar is visible (server unreachable, error page),
 // it is an aubergine title bar like the web header.
 .topBar > .topBar-bg {

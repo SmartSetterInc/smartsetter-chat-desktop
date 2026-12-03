@@ -1,8 +1,10 @@
 name: Build and publish
 
-# Builds SmartSetter Chat for Windows (.exe) and macOS (.dmg), then copies them to
-# https://chat.smartsetter.io/downloads/ and tests the one-line installers on real runners.
-# Runs on a version tag push (v6.4.0) or by hand: Actions -> Build and publish -> Run workflow.
+# Builds SmartSetter Chat for Windows (.exe) and macOS (.dmg + .zip, Apple Silicon and Intel), tests
+# the frame, Google sign-in navigation and the header with real clicks, tests the auto-updater
+# end to end on both OSes (a throwaway "99.0.0" build served from downloads/test-update/<run id>/),
+# then copies the files to https://chat.smartsetter.io/downloads/ and tests the one-line installers.
+# Runs on a version tag push (v6.4.1) or by hand: Actions -> Build and publish -> Run workflow.
 on:
   push:
     tags: ["v*"]
@@ -22,13 +24,15 @@ permissions:
 
 env:
   TERM: xterm
+  TEST_VERSION: "99.0.0"
+  TEST_FEED: https://chat.smartsetter.io/downloads/test-update/${{ github.run_id }}
 
 jobs:
   build-windows:
     # windows-2022: node-gyp in this Electron toolchain doesn't recognise the Visual Studio 18
     # on windows-latest yet (same image upstream uses).
     runs-on: windows-2022
-    timeout-minutes: 60
+    timeout-minutes: 75
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -55,40 +59,50 @@ jobs:
           npm run build-prod
           npx electron-builder --win nsis --x64 --publish=never
           ls -la release
-      - name: Smoke test (package metadata, launch, frame check, screenshots)
+          cat release/latest.yml
+          test -f release/win-unpacked/resources/app-update.yml && cat release/win-unpacked/resources/app-update.yml
+      - name: Sizes
+        shell: bash
+        run: |
+          {
+            echo "### Windows sizes"
+            for f in release/SmartSetter-Chat-Setup-*.exe; do echo "- $(basename "$f"): $(stat -c%s "$f") bytes"; done
+            echo "- win-unpacked: $(du -sb release/win-unpacked | cut -f1) bytes (app.asar $(stat -c%s release/win-unpacked/resources/app.asar), locales $(du -sb release/win-unpacked/locales | cut -f1): $(ls release/win-unpacked/locales | tr '\n' ' '))"
+          } | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: Smoke test (metadata, launch, frame, Google sign-in, header clicks, screenshots)
         shell: pwsh
+        env:
+          SSCHAT_CI_PASSWORD: ${{ secrets.SSCHAT_CI_PASSWORD }}
+          SHOT_DIR: shots
         run: |
           $ErrorActionPreference = 'Stop'
+          $PSNativeCommandUseErrorActionPreference = $true
           $exe = 'release\win-unpacked\SmartSetter Chat.exe'
           if (-not (Test-Path $exe)) { throw "missing $exe" }
           $vi = (Get-Item $exe).VersionInfo
           "ProductName=$($vi.ProductName) FileDescription=$($vi.FileDescription) CompanyName=$($vi.CompanyName) Version=$($vi.ProductVersion) Copyright=$($vi.LegalCopyright)"
           node smartsetter/inspect-asar.js release/win-unpacked/resources/app.asar
-          Add-Type -AssemblyName System.Windows.Forms, System.Drawing
-          function Shot($path) {
-            $b = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
-            $bmp = New-Object System.Drawing.Bitmap $b.Width, $b.Height
-            $g = [System.Drawing.Graphics]::FromImage($bmp)
-            $g.CopyFromScreen($b.Location, [System.Drawing.Point]::Empty, $b.Size)
-            $bmp.Save($path); $g.Dispose(); $bmp.Dispose()
-          }
           New-Item -ItemType Directory -Force shots | Out-Null
           $p = Start-Process -FilePath $exe -ArgumentList '--remote-debugging-port=9222' -PassThru
-          Start-Sleep -Seconds 3
-          Shot 'shots\windows-1-splash.png'
-          node smartsetter/ci-frame-check.mjs wait
-          Start-Sleep -Seconds 10
-          Shot 'shots\windows-2-login.png'
-          node smartsetter/ci-frame-check.mjs check
-          $env:SSCHAT_CI_PASSWORD = '${{ secrets.SSCHAT_CI_PASSWORD }}'
-          node smartsetter/ci-frame-check.mjs login
-          Shot 'shots\windows-3-app.png'
-          $alive = Get-Process -Name 'SmartSetter Chat' -ErrorAction SilentlyContinue
-          if (-not $alive) { throw 'app exited' }
-          "running processes: $($alive.Count)"
-          $alive | Stop-Process -Force
-          $log = Join-Path $env:APPDATA 'SmartSetter Chat\logs\main.log'
-          if (Test-Path $log) { Get-Content $log -Tail 40 }
+          try {
+            Start-Sleep -Seconds 3
+            pwsh -NoProfile -File smartsetter/ci-shot.ps1 'shots\windows-1-splash.png'
+            node smartsetter/ci-frame-check.mjs wait
+            Start-Sleep -Seconds 10
+            pwsh -NoProfile -File smartsetter/ci-shot.ps1 'shots\windows-2-login.png'
+            node smartsetter/ci-frame-check.mjs check
+            node smartsetter/ci-frame-check.mjs google
+            node smartsetter/ci-frame-check.mjs login
+            pwsh -NoProfile -File smartsetter/ci-shot.ps1 'shots\windows-3-app.png'
+            node smartsetter/ci-frame-check.mjs clicktest
+            $alive = Get-Process -Name 'SmartSetter Chat' -ErrorAction SilentlyContinue
+            if (-not $alive) { throw 'app exited' }
+            "running processes: $($alive.Count)"
+          } finally {
+            Get-Process -Name 'SmartSetter Chat' -ErrorAction SilentlyContinue | Stop-Process -Force
+            $log = Join-Path $env:APPDATA 'SmartSetter Chat\logs\main.log'
+            if (Test-Path $log) { Get-Content $log -Tail 60 }
+          }
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -98,14 +112,34 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: windows
-          path: release/SmartSetter-Chat-Setup-*.exe
+          path: |
+            release/SmartSetter-Chat-Setup-*.exe
+            release/SmartSetter-Chat-Setup-*.exe.blockmap
+            release/latest.yml
           compression-level: 0
           retention-days: 14
+          if-no-files-found: error
+      - name: Build the throwaway update-test version (${{ env.TEST_VERSION }})
+        shell: bash
+        run: |
+          npm pkg set version="$TEST_VERSION"
+          npx electron-builder --win nsis --x64 --publish=never -c.directories.output=release-test
+          ls -la release-test
+          git checkout package.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: win-test-update
+          path: |
+            release-test/SmartSetter-Chat-Setup-*.exe
+            release-test/SmartSetter-Chat-Setup-*.exe.blockmap
+            release-test/latest.yml
+          compression-level: 0
+          retention-days: 3
           if-no-files-found: error
 
   build-mac:
     runs-on: macos-latest
-    timeout-minutes: 60
+    timeout-minutes: 75
     env:
       MACOS_NOTIFICATION_STATE_NO_SDK_CHECK: true
       CSC_IDENTITY_AUTO_DISCOVERY: false
@@ -120,24 +154,69 @@ jobs:
         env:
           PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD: 1
         run: npm ci
-      - name: Build (universal, ad-hoc signed)
+      - name: Build (Apple Silicon and Intel, ad-hoc signed)
         run: |
           npm run build-prod
-          npx electron-builder --mac dmg --universal --publish=never
+          npx electron-builder --mac dmg zip --arm64 --x64 --publish=never
           ls -la release
-      - name: Smoke test (signature, architectures, metadata, launch, frame check, screenshots)
+      - name: DMG window screenshot and format sizes
+        run: |
+          set -uo pipefail
+          mkdir -p shots
+          V=$(node -p "require('./package.json').version")
+          DMG="release/SmartSetter-Chat-$V-mac-arm64.dmg"
+          hdiutil imageinfo "$DMG" | grep -E "^Format:|Format Description" || true
+          hdiutil attach "$DMG" -noautoopen
+          VOL="/Volumes/SmartSetter Chat $V"
+          open "$VOL"
+          sleep 5
+          screencapture -x shots/mac-0-dmg-window.png || true
+          osascript -e 'tell application "Finder" to get bounds of front window' || true
+          osascript -e 'tell application "Finder" to close every window' || true
+          hdiutil detach "$VOL" -force || true
+          {
+            echo "### macOS DMG format sizes (arm64 image converted)"
+            echo "- built ($(hdiutil imageinfo "$DMG" | awk '/^Format:/{print $2}')): $(stat -f%z "$DMG") bytes"
+            for fmt in UDZO UDBZ ULMO; do
+              hdiutil convert "$DMG" -format "$fmt" -o "/tmp/cmp-$fmt.dmg" -quiet && echo "- $fmt: $(stat -f%z "/tmp/cmp-$fmt.dmg") bytes"
+              rm -f "/tmp/cmp-$fmt.dmg"
+            done
+            echo "### macOS sizes"
+            for f in release/SmartSetter-Chat-*; do echo "- $(basename "$f"): $(stat -f%z "$f") bytes"; done
+            for a in mac-arm64 mac; do
+              APPD="release/$a/SmartSetter Chat.app"
+              [ -d "$APPD" ] || continue
+              echo "- $a app: $(du -sk "$APPD" | cut -f1) KB (app.asar $(stat -f%z "$APPD/Contents/Resources/app.asar") bytes, lproj: $(ls "$APPD/Contents/Frameworks/Electron Framework.framework/Resources" | grep -c lproj))"
+            done
+          } | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: Smoke test (signature, architectures, metadata, launch, frame, Google sign-in, header clicks, screenshots)
+        env:
+          SSCHAT_CI_PASSWORD: ${{ secrets.SSCHAT_CI_PASSWORD }}
+          SHOT_DIR: shots
+          CLICK_BIN: /tmp/ci-click
         run: |
           set -euo pipefail
-          APP="release/mac-universal/SmartSetter Chat.app"
-          test -d "$APP"
-          codesign -dv --verbose=2 "$APP" 2>&1 | grep -E "Identifier|Signature|TeamIdentifier|flags"
-          codesign -d --entitlements - "$APP" 2>/dev/null | grep -o "com.apple[a-z.-]*" || true
-          codesign --verify --deep --strict "$APP" && echo "codesign verify: OK"
-          lipo -archs "$APP/Contents/MacOS/SmartSetter Chat"
-          /usr/libexec/PlistBuddy -c "Print :CFBundleIdentifier" -c "Print :CFBundleName" -c "Print :CFBundleShortVersionString" "$APP/Contents/Info.plist"
-          node smartsetter/inspect-asar.js "$APP/Contents/Resources/app.asar"
-          hdiutil imageinfo release/SmartSetter-Chat-*-mac-universal.dmg | grep -E "Format:|Total Bytes" || true
-          mkdir -p shots
+          swiftc -O -o /tmp/ci-click smartsetter/ci-click.swift
+          for APP in "release/mac-arm64/SmartSetter Chat.app" "release/mac/SmartSetter Chat.app"; do
+            echo "== $APP"
+            test -d "$APP"
+            codesign -dv --verbose=2 "$APP" 2>&1 | grep -E "Identifier|Signature|TeamIdentifier|flags"
+            codesign --verify --deep --strict "$APP" && echo "codesign verify: OK"
+            lipo -archs "$APP/Contents/MacOS/SmartSetter Chat"
+            /usr/libexec/PlistBuddy -c "Print :CFBundleIdentifier" -c "Print :CFBundleName" -c "Print :CFBundleShortVersionString" "$APP/Contents/Info.plist"
+            node smartsetter/inspect-asar.js "$APP/Contents/Resources/app.asar"
+          done
+          # Intel build under Rosetta: starts and loads the server view
+          if arch -x86_64 /usr/bin/true 2>/dev/null; then
+            "release/mac/SmartSetter Chat.app/Contents/MacOS/SmartSetter Chat" --remote-debugging-port=9223 > launch-x64.log 2>&1 &
+            CDP_PORT=9223 node smartsetter/ci-frame-check.mjs wait
+            pkill -f "release/mac/SmartSetter Chat.app" || true
+            sleep 3
+            echo "Intel build launched under Rosetta: OK"
+          else
+            echo "Rosetta not available: Intel build not launch-tested"
+          fi
+          APP="release/mac-arm64/SmartSetter Chat.app"
           "$APP/Contents/MacOS/SmartSetter Chat" --remote-debugging-port=9222 > launch.log 2>&1 &
           sleep 1.5
           screencapture -x shots/mac-1-splash.png || true
@@ -145,11 +224,13 @@ jobs:
           sleep 10
           screencapture -x shots/mac-2-login.png || true
           node smartsetter/ci-frame-check.mjs check
-          SSCHAT_CI_PASSWORD='${{ secrets.SSCHAT_CI_PASSWORD }}' node smartsetter/ci-frame-check.mjs login
+          node smartsetter/ci-frame-check.mjs google
+          node smartsetter/ci-frame-check.mjs login
           screencapture -x shots/mac-3-app.png || true
+          node smartsetter/ci-frame-check.mjs clicktest
           if pgrep -x "SmartSetter Chat" >/dev/null; then echo "app is running"; else echo "app exited"; cat launch.log; exit 1; fi
           pkill -x "SmartSetter Chat" || true
-          tail -n 30 launch.log || true
+          grep -E "SmartSetterUpdater|Google sign-in" launch.log | tail -n 20 || true
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -159,13 +240,167 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: mac
-          path: release/SmartSetter-Chat-*.dmg
+          path: |
+            release/SmartSetter-Chat-*.dmg
+            release/SmartSetter-Chat-*.zip
           compression-level: 0
           retention-days: 14
           if-no-files-found: error
+      - name: Build the throwaway update-test version (${{ env.TEST_VERSION }})
+        run: |
+          npm pkg set version="$TEST_VERSION"
+          npx electron-builder --mac zip --arm64 --publish=never -c.directories.output=release-test
+          ls -la release-test
+          git checkout package.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: mac-test-update
+          path: release-test/SmartSetter-Chat-*-mac-arm64.zip
+          compression-level: 0
+          retention-days: 3
+          if-no-files-found: error
+
+  # Serves the 99.0.0 builds from downloads/test-update/<run id>/ (never the real feed).
+  stage-test-feed:
+    needs: [build-windows, build-mac]
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: "{win-test-update,mac-test-update}"
+          path: feed
+          merge-multiple: true
+      - name: Write the test feed's latest.json
+        run: |
+          cd feed
+          Z=$(ls SmartSetter-Chat-*-mac-arm64.zip)
+          printf '{"version": "%s", "mac_arm64_zip": "%s", "mac_arm64_zip_sha256": "%s", "mac_arm64_zip_size": %s}\n' \
+            "$TEST_VERSION" "$Z" "$(sha256sum "$Z" | cut -d' ' -f1)" "$(stat -c%s "$Z")" > latest.json
+          echo "$TEST_VERSION" > latest.txt
+          cat latest.json latest.yml
+          ls -la
+      - name: Upload to downloads/test-update/${{ github.run_id }}
+        env:
+          HOST: ubuntu@184.72.77.183
+        run: |
+          mkdir -p ~/.ssh
+          printf '%s\n' "${{ secrets.SSCHAT_SSH_KEY }}" > ~/.ssh/deploy_key
+          chmod 600 ~/.ssh/deploy_key
+          printf '%s\n' "${{ secrets.SSCHAT_KNOWN_HOSTS }}" > ~/.ssh/known_hosts
+          SSH="ssh -i $HOME/.ssh/deploy_key"
+          $SSH "$HOST" "rm -rf /tmp/sschat-test-${{ github.run_id }} && mkdir /tmp/sschat-test-${{ github.run_id }}"
+          scp -q -i ~/.ssh/deploy_key feed/* "$HOST":/tmp/sschat-test-${{ github.run_id }}/
+          $SSH "$HOST" "sudo bash -c 'D=/opt/sschat/branding-srv/downloads/test-update/${{ github.run_id }}; mkdir -p \$D && install -m 644 /tmp/sschat-test-${{ github.run_id }}/* \$D/ && rm -rf /tmp/sschat-test-${{ github.run_id }} && ls -la \$D'"
+          curl -fsS "$TEST_FEED/latest.json" -o l.json && cat l.json
+          curl -fsS "$TEST_FEED/latest.yml" -o l.yml && cat l.yml
+
+  test-update-mac:
+    needs: [stage-test-feed]
+    runs-on: macos-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: mac
+          path: dist
+      - name: Install this release, let it update itself to the test version, check it relaunched
+        run: |
+          set -euo pipefail
+          APP="/Applications/SmartSetter Chat.app"
+          PLIST="$APP/Contents/Info.plist"
+          DMG=$(ls dist/SmartSetter-Chat-*-mac-arm64.dmg)
+          mkdir -p /tmp/m
+          hdiutil attach "$DMG" -nobrowse -readonly -mountpoint /tmp/m -quiet
+          rm -rf "$APP"
+          ditto "/tmp/m/SmartSetter Chat.app" "$APP"
+          hdiutil detach /tmp/m -quiet
+          xattr -dr com.apple.quarantine "$APP" || true
+          BEFORE=$(/usr/libexec/PlistBuddy -c "Print :CFBundleShortVersionString" "$PLIST")
+          echo "installed: $BEFORE"
+          SSCHAT_UPDATE_URL="$TEST_FEED" SSCHAT_UPDATE_TEST_RESTART=1 "$APP/Contents/MacOS/SmartSetter Chat" > app.log 2>&1 &
+          OLD_PID=$!
+          echo "started pid $OLD_PID"
+          NOW="$BEFORE"
+          for i in $(seq 1 72); do
+            sleep 5
+            NOW=$(/usr/libexec/PlistBuddy -c "Print :CFBundleShortVersionString" "$PLIST" 2>/dev/null || echo "-")
+            if [ "$NOW" = "$TEST_VERSION" ]; then break; fi
+          done
+          sleep 15
+          echo "--- app log (updater)"; grep -E "SmartSetterUpdater|update" app.log | tail -n 30 || true
+          echo "--- swap.log"; cat "${TMPDIR%/}/SmartSetterChat-update/swap.log" 2>/dev/null || true
+          echo "version after: $NOW"
+          test "$NOW" = "$TEST_VERSION"
+          NEW_PID=$(pgrep -x "SmartSetter Chat" | head -n 1 || true)
+          echo "running pid after update: ${NEW_PID:-none} (old $OLD_PID)"
+          test -n "$NEW_PID" && test "$NEW_PID" != "$OLD_PID"
+          ps -o pid,command -p "$NEW_PID"
+          codesign --verify --deep --strict "$APP" && echo "codesign verify: OK"
+          if xattr -lr "$APP" | grep -q com.apple.quarantine; then echo "quarantine flag present"; exit 1; fi
+          test ! -e "$APP.old" && test ! -e "$APP.new"
+          echo "### macOS auto-update: $BEFORE -> $NOW, relaunched (pid $NEW_PID)" >> "$GITHUB_STEP_SUMMARY"
+          pkill -x "SmartSetter Chat" || true
+
+  test-update-windows:
+    needs: [stage-test-feed]
+    runs-on: windows-2022
+    timeout-minutes: 25
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: windows
+          path: dist
+      - name: Install this release, let it update itself to the test version, check it relaunched
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $setup = (Get-ChildItem dist\SmartSetter-Chat-Setup-*.exe | Select-Object -First 1).FullName
+          Start-Process -FilePath $setup -ArgumentList '/S', '/currentuser' -Wait
+          $exe = Join-Path $env:LOCALAPPDATA 'Programs\SmartSetter Chat\SmartSetter Chat.exe'
+          if (-not (Test-Path $exe)) { throw "missing $exe" }
+          $before = (Get-Item $exe).VersionInfo.ProductVersion
+          "installed: $before"
+          Get-Process -Name 'SmartSetter Chat' -ErrorAction SilentlyContinue | Stop-Process -Force
+          Start-Sleep -Seconds 2
+          $env:SSCHAT_UPDATE_URL = $env:TEST_FEED
+          $env:SSCHAT_UPDATE_TEST_RESTART = '1'
+          $p = Start-Process -FilePath $exe -PassThru
+          "started pid $($p.Id)"
+          Remove-Item Env:\SSCHAT_UPDATE_URL, Env:\SSCHAT_UPDATE_TEST_RESTART
+          $now = $before
+          for ($i = 0; $i -lt 72; $i++) {
+            Start-Sleep -Seconds 5
+            try { $now = (Get-Item $exe).VersionInfo.ProductVersion } catch { $now = '-' }
+            if ($now -eq $env:TEST_VERSION) { break }
+          }
+          Start-Sleep -Seconds 20
+          $log = Join-Path $env:APPDATA 'SmartSetter Chat\logs\main.log'
+          if (Test-Path $log) { Select-String -Path $log -Pattern 'SmartSetterUpdater|update' | Select-Object -Last 30 | ForEach-Object { $_.Line } }
+          "version after: $now"
+          if ($now -ne $env:TEST_VERSION) { throw "the app did not update itself to $($env:TEST_VERSION)" }
+          $running = Get-Process -Name 'SmartSetter Chat' -ErrorAction SilentlyContinue
+          if (-not $running) { throw 'the app did not start again after the update' }
+          "running after update: $(($running | Select-Object -ExpandProperty Id) -join ',') (old $($p.Id))"
+          "### Windows auto-update: $before -> $now, relaunched" | Out-File -Append $env:GITHUB_STEP_SUMMARY
+          $running | Stop-Process -Force
+
+  cleanup-test-feed:
+    needs: [stage-test-feed, test-update-mac, test-update-windows]
+    if: always() && needs.stage-test-feed.result == 'success'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Remove downloads/test-update/${{ github.run_id }}
+        run: |
+          mkdir -p ~/.ssh
+          printf '%s\n' "${{ secrets.SSCHAT_SSH_KEY }}" > ~/.ssh/deploy_key
+          chmod 600 ~/.ssh/deploy_key
+          printf '%s\n' "${{ secrets.SSCHAT_KNOWN_HOSTS }}" > ~/.ssh/known_hosts
+          ssh -i ~/.ssh/deploy_key ubuntu@184.72.77.183 "sudo rm -rf /opt/sschat/branding-srv/downloads/test-update/${{ github.run_id }} && sudo rmdir /opt/sschat/branding-srv/downloads/test-update 2>/dev/null; true"
 
   publish:
-    needs: [build-windows, build-mac]
+    needs: [build-windows, build-mac, test-update-mac, test-update-windows]
     if: startsWith(github.ref, 'refs/tags/v') || inputs.publish
     runs-on: ubuntu-latest
     timeout-minutes: 20
@@ -176,12 +411,14 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
         with:
+          pattern: "{windows,mac}"
           path: dist
           merge-multiple: true
       - name: Write latest.json, latest.txt and the downloads page
         run: |
           VERSION=$(node -p "require('./package.json').version")
           echo "VERSION=$VERSION" >> "$GITHUB_ENV"
+          grep -q "^version: $VERSION$" dist/latest.yml
           python3 smartsetter/render-downloads.py dist "$VERSION"
           ls -la dist
       - name: SSH key
@@ -202,15 +439,16 @@ jobs:
           D=/opt/sschat/branding-srv/downloads
           S=/tmp/sschat-dl
           mkdir -p "$D"
-          # Installers first, then the files that point at them, each swapped in with mv
-          # (the folder is bind-mounted into Caddy, so never delete the folder itself).
-          for f in "$S"/SmartSetter-Chat-* "$S"/install-mac.sh "$S"/install-windows.ps1 "$S"/index.html "$S"/latest.json "$S"/latest.txt; do
+          # Installers, zips and blockmaps first, then the files that point at them (latest.yml for
+          # the Windows updater, latest.json for the Mac updater and the scripts, latest.txt for old
+          # apps), each swapped in with mv (the folder is bind-mounted into Caddy: never delete it).
+          for f in "$S"/SmartSetter-Chat-* "$S"/install-mac.sh "$S"/install-windows.ps1 "$S"/latest.yml "$S"/index.html "$S"/latest.json "$S"/latest.txt; do
             n=$(basename "$f")
             install -m 644 "$f" "$D/.$n.tmp"
             mv -f "$D/.$n.tmp" "$D/$n"
           done
-          # Keep only the current version's installers.
-          find "$D" -maxdepth 1 -name 'SmartSetter-Chat-*' ! -name "*-$VERSION.exe" ! -name "*-$VERSION-*" -print -delete
+          # Keep only the current version's files.
+          find "$D" -maxdepth 1 -name 'SmartSetter-Chat-*' ! -name "*-$VERSION.exe" ! -name "*-$VERSION.exe.blockmap" ! -name "*-$VERSION-*" -print -delete
           rm -rf "$S"
           ls -la "$D"
           EOF
@@ -220,6 +458,7 @@ jobs:
           B=https://chat.smartsetter.io/downloads
           test "$(curl -fsS $B/latest.txt)" = "$VERSION"
           curl -fsS $B/latest.json
+          curl -fsS $B/latest.yml -o latest.yml && cat latest.yml && grep -q "^version: $VERSION$" latest.yml
           for f in dist/SmartSetter-Chat-* ; do
             n=$(basename "$f")
             remote=$(curl -fsSI "$B/$n" | tr -d '\r' | awk 'tolower($1)=="content-length:"{print $2}')
@@ -248,6 +487,7 @@ jobs:
           APP="/Applications/SmartSetter Chat.app"
           test -d "$APP"
           /usr/libexec/PlistBuddy -c "Print :CFBundleIdentifier" -c "Print :CFBundleShortVersionString" "$APP/Contents/Info.plist"
+          lipo -archs "$APP/Contents/MacOS/SmartSetter Chat"
           if xattr -lr "$APP" | grep -q com.apple.quarantine; then echo "quarantine attribute still present"; exit 1; fi
           echo "no quarantine attribute"
           codesign -dv "$APP" 2>&1 | grep -E "Signature|Identifier"

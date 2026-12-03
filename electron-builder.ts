@@ -32,6 +32,18 @@ const config = {
     extraMetadata: {
         main: 'index.js',
     },
+    // SmartSetter: our update feed. electron-builder writes app-update.yml (read by electron-updater
+    // on Windows) and latest.yml; CI copies them to chat.smartsetter.io/downloads.
+    publish: [
+        {
+            provider: 'generic',
+            url: 'https://chat.smartsetter.io/downloads',
+        },
+    ],
+    // SmartSetter: smaller installers. Only the English Chromium locale files (Chromium's own UI
+    // strings and the macOS .lproj folders); the app's own translations are in the JS bundle.
+    electronLanguages: ['en', 'en-US', 'en_US'],
+    compression: 'maximum',
     files: [
         '!node_modules/**/*',
         'node_modules/bindings/**/*',
@@ -126,10 +138,13 @@ const config = {
     },
     mac: {
         category: 'public.app-category.productivity',
-        // SmartSetter: dmg only (no store, no electron-updater zip).
+        // SmartSetter: dmg for first installs, zip for our own in-app updater (src/main/smartsetterUpdater.ts).
+        // CI builds x64 and arm64 separately (each about half the size of a universal build).
         target: [
             'dmg',
+            'zip',
         ],
+        artifactName: 'SmartSetter-Chat-${version}-mac-${arch}.${ext}',
         darkModeSupport: true,
         // SmartSetter: no Apple certificate yet, so ad-hoc sign ("-") so the app runs on Apple Silicon.
         // Hardened runtime and notarization need a Developer ID; turn them back on with one.
@@ -178,14 +193,16 @@ const config = {
         title: 'SmartSetter Chat ${version}',
         artifactName: 'SmartSetter-Chat-${version}-mac-${arch}.${ext}',
         background: 'src/assets/osx/DMG_BG.png',
+        // SmartSetter: layout matches smartsetter/make-icons.py dmg_background() (540 x 468, icons at
+        // y 170, texts below the icon labels and above Finder's title and status bars).
         contents: [
             {
                 x: 135,
-                y: 165,
+                y: 170,
             },
             {
-                x: 407,
-                y: 165,
+                x: 405,
+                y: 170,
                 type: 'link',
                 path: '/Applications',
             },
@@ -193,8 +210,11 @@ const config = {
         iconSize: 120,
         iconTextSize: 14,
         window: {
-            height: 380,
+            width: 540,
+            height: 468,
         },
+        // SmartSetter: smaller image than the default UDZO (zlib); opens on macOS 10.11+.
+        format: process.env.SS_DMG_FORMAT || 'ULFO',
     },
     win: {
         // SmartSetter: per-user NSIS installer (.exe), unsigned for now.

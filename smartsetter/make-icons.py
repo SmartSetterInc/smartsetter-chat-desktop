@@ -122,23 +122,7 @@ def main():
             with_dot(glyph(px, color), UNREAD, ratio=0.4).save(os.path.join(lin, f'top_bar_{theme}_unread_16{suffix}.png'))
             with_dot(glyph(px, color), MENTION, ratio=0.4).save(os.path.join(lin, f'top_bar_{theme}_mention_16{suffix}.png'))
 
-    # DMG window background (542 x 353, icons at x 135 and 407, y 165)
-    for scale, name in ((1, 'DMG_BG.png'), (2, 'DMG_BG@2x.png')):
-        w, h = 542 * scale, 353 * scale
-        bg = Image.new('RGBA', (w, h), (247, 242, 247, 255))  # light body: Finder draws icon labels in black
-        
-        d = ImageDraw.Draw(bg)
-        d.rectangle((0, 0, w, 64 * scale), fill=AUBERGINE + (255,))
-        bg.alpha_composite(rounded(36 * scale, radius_ratio=0.2237), (18 * scale, 14 * scale))
-        d.text((64 * scale, 32 * scale), 'SmartSetter Chat', font=ImageFont.truetype(FONT_BOLD, 22 * scale), fill='white', anchor='lm')
-        d.text((w // 2, 255 * scale), 'Drag SmartSetter Chat into Applications', font=ImageFont.truetype(FONT_BOLD, 15 * scale), fill=AUBERGINE, anchor='mm')
-        d.text((w // 2, 282 * scale), 'First start help: chat.smartsetter.io/downloads', font=ImageFont.truetype(FONT, 12 * scale), fill=BUTTON, anchor='mm')
-        d.text((w // 2, 335 * scale), 'Built on Mattermost', font=ImageFont.truetype(FONT, 10 * scale), fill=(140, 110, 145), anchor='mm')
-        # arrow between the two icon slots
-        y = 165 * scale
-        d.line((205 * scale, y, 330 * scale, y), fill=BUTTON, width=4 * scale)
-        d.polygon([(338 * scale, y), (322 * scale, y - 10 * scale), (322 * scale, y + 10 * scale)], fill=BUTTON)
-        bg.convert('RGB').save(os.path.join(ASSETS, 'osx', name))
+    dmg_background()
 
     # NSIS installer sidebar (welcome and finish pages), 164 x 314 BMP
     side = Image.new('RGBA', (164, 314), AUBERGINE + (255,))
@@ -151,5 +135,38 @@ def main():
     print('icons written')
 
 
+# DMG Finder window. electron-builder.ts dmg.window must match: width DMG_W, height DMG_H.
+# Finder counts the title bar (about 28 px) in the window height and may show a status bar
+# (about 22 px), so everything that matters stays above DMG_H - 28 - 22 = DMG_SAFE.
+DMG_W, DMG_H = 540, 468
+DMG_SAFE = DMG_H - 28 - 22
+DMG_ICON_Y = 170  # icon centres (electron-builder.ts dmg.contents y); labels end about y + 88
+
+
+def dmg_background():
+    for scale, name in ((1, 'DMG_BG.png'), (2, 'DMG_BG@2x.png')):
+        w, h = DMG_W * scale, DMG_H * scale
+        bg = Image.new('RGBA', (w, h), (247, 242, 247, 255))  # light body: Finder draws icon labels in black
+        d = ImageDraw.Draw(bg)
+        d.rectangle((0, 0, w, 64 * scale), fill=AUBERGINE + (255,))
+        bg.alpha_composite(rounded(36 * scale, radius_ratio=0.2237), (18 * scale, 14 * scale))
+        d.text((64 * scale, 32 * scale), 'SmartSetter Chat', font=ImageFont.truetype(FONT_BOLD, 22 * scale), fill='white', anchor='lm')
+        # arrow between the two icon slots (icons at x 135 and 405)
+        y = DMG_ICON_Y * scale
+        d.line((205 * scale, y, 328 * scale, y), fill=BUTTON, width=4 * scale)
+        d.polygon([(336 * scale, y), (320 * scale, y - 10 * scale), (320 * scale, y + 10 * scale)], fill=BUTTON)
+        # texts well below the icon labels (labels end about DMG_ICON_Y + 88 = 258)
+        d.line((40 * scale, 284 * scale, (DMG_W - 40) * scale, 284 * scale), fill=(226, 214, 227), width=1 * scale)
+        d.text((w // 2, 318 * scale), 'Drag SmartSetter Chat into Applications', font=ImageFont.truetype(FONT_BOLD, 15 * scale), fill=AUBERGINE, anchor='mm')
+        d.text((w // 2, 346 * scale), 'First start help: chat.smartsetter.io/downloads', font=ImageFont.truetype(FONT, 12 * scale), fill=BUTTON, anchor='mm')
+        d.text((w // 2, 392 * scale), 'Built on Mattermost', font=ImageFont.truetype(FONT, 10 * scale), fill=(140, 110, 145), anchor='mm')
+        assert 392 + 8 < DMG_SAFE
+        bg.convert('RGB').save(os.path.join(ASSETS, 'osx', name))
+
+
 if __name__ == '__main__':
-    main()
+    import sys
+    if sys.argv[1:] == ['dmg']:
+        dmg_background()  # only the DMG background
+    else:
+        main()

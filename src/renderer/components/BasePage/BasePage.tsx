@@ -19,6 +19,9 @@ type Props = {
     errorMessage?: string;
     openMenu: () => void;
     openPopoutMenu?: () => void;
+
+    // SmartSetter: the server view fills the window and sits over the top bar.
+    viewOver?: boolean;
 };
 
 export enum ErrorState {
@@ -35,6 +38,7 @@ export default function BasePage({
     title,
     errorState,
     errorMessage,
+    viewOver,
 }: Props) {
     let errorComponent;
     if (errorState === ErrorState.FAILED) {
@@ -65,6 +69,7 @@ export default function BasePage({
                     title={title}
                     openMenu={openMenu}
                     openPopoutMenu={openPopoutMenu}
+                    viewOver={viewOver}
                 >
                     {children}
                 </TopBar>

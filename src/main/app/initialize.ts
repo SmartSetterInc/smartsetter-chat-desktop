@@ -63,7 +63,8 @@ import PreAuthManager from 'main/security/preAuthManager';
 import sentryHandler from 'main/sentryHandler';
 import SessionAttributesManager from 'main/sessionAttributes/sessionAttributesManager';
 import {setSmartSetterAboutPanel, setSmartSetterAppMenuButton} from 'main/smartsetterAbout';
-import updateNotifier from 'main/updateNotifier';
+import {googleUserAgentHeader} from 'main/smartsetterGoogleLogin';
+import smartSetterUpdater from 'main/smartsetterUpdater';
 import UserActivityMonitor from 'main/UserActivityMonitor';
 
 import {
@@ -392,6 +393,7 @@ async function initializeAfterAppReady() {
                     ...details.requestHeaders,
                     ...PreAuthManager.injectPreAuthSecret(details),
                     ...SessionAttributesManager.injectHeader(details),
+                    ...googleUserAgentHeader(details), // SmartSetter: Google sign-in
                 },
             });
         } catch (error) {
@@ -427,7 +429,7 @@ async function initializeAfterAppReady() {
             log.debug('checkForUpdates');
             if (Config.canUpgrade && Config.autoCheckForUpdates) {
                 setTimeout(() => {
-                    updateNotifier.checkForUpdates(false);
+                    smartSetterUpdater.start(); // SmartSetter: auto-update (falls back to the notice)
                 }, 5000);
             } else {
                 log.info(`Autoupgrade disabled: ${Config.canUpgrade}`);
@@ -435,7 +437,7 @@ async function initializeAfterAppReady() {
         });
     } else if (Config.canUpgrade && Config.autoCheckForUpdates) {
         setTimeout(() => {
-            updateNotifier.checkForUpdates(false);
+            smartSetterUpdater.start(); // SmartSetter: auto-update (falls back to the notice)
         }, 5000);
     } else {
         log.info(`Autoupgrade disabled: ${Config.canUpgrade}`);
@@ -498,8 +500,14 @@ async function initializeAfterAppReady() {
     // must be done before update menu
     if (Config.appLanguage) {
         i18nManager.setLocale(Config.appLanguage);
-    } else if (!i18nManager.setLocale(app.getLocale())) {
-        i18nManager.setLocale(app.getLocaleCountryCode());
+    } else {
+        // SmartSetter: the builds ship only the English Chromium locale files (electronLanguages,
+        // smaller installers). On macOS app.getLocale() then always says "en", so read the
+        // system's preferred languages first; the app's own menus and dialogs keep their
+        // translations (i18n/*.json is bundled in the JS, not in the Chromium locale files).
+        const systemLanguages = app.getPreferredSystemLanguages?.() ?? [];
+        const candidates = [...systemLanguages, ...systemLanguages.map((l) => l.split('-')[0]), app.getLocale(), app.getLocaleCountryCode()];
+        candidates.some((locale) => Boolean(locale) && i18nManager.isLanguageAvailable(locale) && i18nManager.setLocale(locale));
     }
 
     MenuManager.refreshMenu();

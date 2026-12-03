@@ -16,12 +16,14 @@ license and notices in [LICENSE.txt](LICENSE.txt) and [NOTICE.txt](NOTICE.txt).
 | Name | "SmartSetter Chat" (app, executable, menus, installer) | `package.json`, `electron-builder.ts` |
 | App id | `io.smartsetter.chat.desktop` (bundle id, Windows AppUserModelID) | `electron-builder.ts`, `src/main/app/initialize.ts`, `src/main/notifications/dnd-windows.ts`, `src/main/utils.ts` |
 | Server | One fixed server "SmartSetter" = https://chat.smartsetter.io; users can't add servers (`enableServerManagement: false`) | `src/common/config/buildConfig.ts` |
-| Updates | Checks `https://chat.smartsetter.io/downloads/latest.txt` hourly; "Download" opens our downloads page | `buildConfig.ts`, `src/main/updateNotifier.ts` |
+| Updates | Auto-update from https://chat.smartsetter.io/downloads on start and hourly (Windows: electron-updater; macOS: our own zip updater); "Restart to Update" in the menu and a notice; falls back to the old notice that opens the downloads page | `src/main/smartsetterUpdater.ts`, `electron-builder.ts` (`publish`), `src/app/menus/appMenu/{help,file}.ts`, `src/main/updateNotifier.ts` |
+| Google sign-in | "Sign in with Google" (our plugin's gateway) runs inside the app window: the plugin's `google/` paths and Google's sign-in hosts are allowed, Google gets a plain Chrome user agent | `src/main/smartsetterGoogleLogin.ts`, `src/app/views/webContentEvents.ts`, `src/main/app/initialize.ts` |
 | Icons | App, tray, menu bar, DMG background, installer sidebar, loading logo, all made from `smartsetter/logo512.png` | `smartsetter/make-icons.py` writes `src/assets/**` |
-| Frame | Slack-style window: no server dropdown, tabs row or "+"; the web app fills the window and its header is the title bar (macOS traffic lights over it, Windows white window buttons over it, menu button at top left; Alt also opens the menu). One tab only; no server or tab items in menus | `src/main/utils.ts`, `src/app/windows/baseWindow.ts`, `src/app/preload/externalAPI.ts`, `src/renderer/components/MainPage.tsx`, `src/common/views/viewManager.ts`, `src/app/menus/appMenu/{file,window}.ts`, `src/main/smartsetterAbout.ts` |
+| Frame | Slack-style window: no server dropdown, tabs row or "+"; the web app fills the window and its header is the title bar (only its empty background drags; every control in it is no-drag, plus a MutationObserver fallback; the covered main-window top bar is no-drag while the server view is shown, see "Frame pitfalls") (macOS traffic lights over it, Windows white window buttons over it, menu button at top left; Alt also opens the menu). One tab only; no server or tab items in menus | `src/main/utils.ts`, `src/app/windows/baseWindow.ts`, `src/app/preload/externalAPI.ts`, `src/renderer/components/MainPage.tsx`, `src/common/views/viewManager.ts`, `src/app/menus/appMenu/{file,window}.ts`, `src/main/smartsetterAbout.ts` |
 | Splash | Logo inside a white spinner on aubergine | `src/renderer/components/LoadingScreen/LoadingScreen.scss`, `LoadingAnimation.scss` |
 | About | "Built on Mattermost" with Mattermost's copyright and trademark note | `src/main/smartsetterAbout.ts` |
-| Installers | Windows: per-user NSIS `.exe`. macOS: universal `.dmg`, ad-hoc signed (no Apple certificate) | `electron-builder.ts`, `scripts/afterpack.js` |
+| Installers | Windows: per-user NSIS `.exe` (+ `.blockmap`, `latest.yml`). macOS: separate Apple Silicon and Intel `.dmg` (ULFO) and `.zip` (for the updater), ad-hoc signed (no Apple certificate). Only English Chromium locale files (`electronLanguages`), `compression: maximum` | `electron-builder.ts`, `scripts/afterpack.js` |
+| DMG window | 540 x 468 window, icons at y 170, texts below the icon labels and above Finder's title and status bars | `smartsetter/make-icons.py dmg`, `electron-builder.ts` (`dmg`) |
 | CI | Upstream workflows removed (they need Mattermost's secrets); ours builds, publishes and tests | `.github/workflows/build.yml` |
 | Install scripts | One-line installers shown on the downloads page | `smartsetter/downloads/` |
 
@@ -33,10 +35,13 @@ Every SmartSetter change in upstream files has a `SmartSetter:` comment, so they
 2. Make sure `version` in `package.json` is the new version (for example `6.4.1`).
 3. Tag and push: `git tag v6.4.1 && git push origin main v6.4.1`.
    Or run it by hand: Actions -> Build and publish -> Run workflow.
-4. The workflow builds both apps (about 15-20 min), copies them to
-   `/opt/sschat/branding-srv/downloads/` on the chat server, rewrites `latest.json`, `latest.txt` and the
-   page, then runs both one-line installers on fresh Windows and macOS runners.
-5. Installed apps see the new version within an hour and show an update notice.
+4. The workflow builds both apps (about 25-35 min with the tests), tests them (frame, Google sign-in
+   navigation, header clicks, auto-update end to end with a throwaway 99.0.0 build served from
+   `downloads/test-update/<run id>/`, removed afterwards), copies them to
+   `/opt/sschat/branding-srv/downloads/` on the chat server, rewrites `latest.json`, `latest.txt`,
+   `latest.yml` and the page, then runs both one-line installers on fresh Windows and macOS runners.
+5. Installed apps (6.4.1 and later) download the new version within an hour and install it when they
+   quit or on "Restart to Update". 6.4.0 apps only show the notice (no updater yet).
 
 The version must be plain `X.Y.Z` (the update check compares versions; a `-beta` suffix makes the app
 look for a different file). To ship our own fix on the same upstream base, bump the patch number.
@@ -65,11 +70,23 @@ nothing else, open a PR, and tag after merging. Don't run npm or Electron builds
 
 ## Updates per OS
 
-The app has no silent self-updater (Mattermost Desktop 6.x only has an update notice). Every hour it
-reads `latest.txt` from our downloads folder and, if the version is newer, shows a notice; clicking
-"Download" opens https://chat.smartsetter.io/downloads/. Users then run the one-line installer again
-(or download the new file). This works the same on Windows and macOS and doesn't need code signing.
-It never contacts Mattermost's release server.
+Every app checks on start and every hour. It never contacts Mattermost's servers.
+
+- **Windows:** electron-updater with the generic provider `https://chat.smartsetter.io/downloads`
+  (`latest.yml`, the NSIS `.exe` and its `.blockmap`, published by CI). It downloads in the background,
+  installs silently when the app quits (`autoInstallOnAppQuit`), and "Restart to Update" (File menu, Help
+  menu, notice) installs and restarts right away. Works unsigned (no `publisherName`, so no signature check).
+- **macOS:** our own updater (`src/main/smartsetterUpdater.ts`), because Squirrel.Mac needs a Developer ID.
+  It reads `latest.json`, downloads `SmartSetter-Chat-<v>-mac-<arm64|x64>.zip` for this Mac's architecture
+  to the temp folder, checks the SHA-256, unzips with `ditto`, removes the quarantine flag and checks the
+  ad-hoc signature. When the app quits, a detached script waits for it to exit, swaps the app
+  (old -> `.app.old`, new -> `.app`, delete `.old`; restores the old one if the move fails), re-signs ad-hoc
+  if needed and relaunches when the person chose "Restart to Update" (app menu, Help menu, notice).
+  Only when the app is in `/Applications` or `~/Applications` and writable; otherwise it shows the old notice
+  that opens the downloads page. After an update macOS may ask again for camera/mic/notification permission
+  (ad-hoc signatures change with every build).
+- Test switches (CI only): `SSCHAT_UPDATE_URL` (must be below `https://chat.smartsetter.io/downloads/`) and
+  `SSCHAT_UPDATE_TEST_RESTART=1` (restart as soon as the update is ready).
 
 ## Install (what users do)
 
@@ -95,10 +112,25 @@ above. To remove them:
 
 ## CI secrets and screenshots
 
-The build jobs launch the app with `--remote-debugging-port`, check the frame over CDP
-(`smartsetter/ci-frame-check.mjs`), sign in as the CI account `desktop-ci` (member of the
-SmartSetter Guests team only; password in the `SSCHAT_CI_PASSWORD` secret) and save screenshots
-as the `screenshots-windows` / `screenshots-mac` artifacts.
+The build jobs launch the app with `--remote-debugging-port` and drive it over CDP
+(`smartsetter/ci-frame-check.mjs`): frame check; `google` clicks "Sign in with Google" on the login page and
+asserts the view reaches accounts.google.com (a full Google sign-in can't run in CI); `login` signs in as
+`desktop-ci` (member of the SmartSetter Guests team only; password in the `SSCHAT_CI_PASSWORD` secret);
+`clicktest` asserts `-webkit-app-region: no-drag` on every header control and `drag` on the header, then
+clicks the product menu and the avatar with a REAL OS mouse click (`smartsetter/ci-click.swift` /
+`ci-click.ps1`; CDP clicks skip the window's drag hit test) and asserts the menus opened. The mac job also
+mounts the DMG, opens its Finder window and screenshots it, launches the Intel build under Rosetta, and
+prints DMG format sizes. Screenshots: `screenshots-windows` / `screenshots-mac` artifacts.
+
+## Frame pitfalls
+
+- Electron applies drag regions of web contents that are COVERED by another view (electron#41002). The
+  main window's own renderer (`.topBar`, 40 px, drag) sits under the full-window server view, so it ate
+  every click on the web header (6.4.0 bug). `MainPage` passes `viewOver` while the view is shown, and
+  `.topBar.ss-view-over` is no-drag.
+- Only the empty header background may drag. Keep the selector list in `externalAPI.ts` and the
+  MutationObserver fallback (anything with a pointer/text cursor or focusable in the header or banner gets
+  `.ss-nodrag`).
 
 
 `SSCHAT_SSH_KEY` (deploy key `github-actions-desktop@smartsetter-chat-desktop` in ubuntu's

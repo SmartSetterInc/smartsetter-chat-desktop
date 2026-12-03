@@ -276,18 +276,29 @@ function smartSetterFrame() {
     const style = document.createElement('style');
     style.id = 'ss-desktop-frame';
     style.textContent = `
-html.ss-desktop body::before {
+/* Only the empty header background drags the window. Everything that can be clicked inside the
+   header (and every menu, popover or dialog that opens from it) is no-drag. Electron gives drag
+   regions priority over clicks, so a missing no-drag makes a control dead. */
+html.ss-desktop:not(:has(#global-header)) body::before {
   content: ""; position: fixed; top: 0; left: 0; right: 0; height: 32px; z-index: 0;
   -webkit-app-region: drag; pointer-events: none;
 }
 html.ss-desktop #global-header { -webkit-app-region: drag; }
-html.ss-desktop a, html.ss-desktop button, html.ss-desktop input, html.ss-desktop select, html.ss-desktop textarea,
-html.ss-desktop [role="button"], html.ss-desktop [role="menu"], html.ss-desktop [role="dialog"], html.ss-desktop .modal,
-html.ss-desktop #global-header [tabindex], html.ss-desktop #global-header img,
-html.ss-desktop #ss-app-menu { -webkit-app-region: no-drag; }
+html.ss-desktop #global-header :is(button, a, input, select, textarea, label, img, svg, i,
+  [role="button"], [role="menuitem"], [role="menu"], [role="search"], [role="combobox"], [role="textbox"],
+  [role="link"], [role="tab"], [tabindex], [aria-haspopup], [aria-expanded], [aria-label], [onclick],
+  [contenteditable], .dropdown, .dropdown-toggle, .HeaderIconButton, .Avatar, .status-wrapper,
+  .userAccountMenu_menuButton, #switchProductMenuButton, .globalHeader-leftControls-productMenuButton,
+  #searchFormContainer, #searchBox, .search-bar__container, [class*="SearchContainer"],
+  [class*="HistoryButtons"], [class*="history"], [class*="ProductMenu"], [class*="productMenu"],
+  [class*="productBranding"], .ss-nodrag),
+html.ss-desktop :is(a, button, input, select, textarea, [role="button"], [role="menu"], [role="menuitem"],
+  [role="dialog"], [role="listbox"], [role="option"], .modal, .modal-backdrop, .dropdown-menu, .Menu,
+  .MuiPopover-root, .MuiModal-root, .MuiMenu-paper, .MuiPaper-root, .a11y__popup, .tooltip, .popover,
+  #ss-app-menu, .ss-nodrag) { -webkit-app-region: no-drag; }
 /* The top strip (banner if one is shown, else the header) sits under the window buttons. */
 html.ss-desktop .announcement-bar:not(.ss-banner-preview) { -webkit-app-region: drag; }
-html.ss-desktop .announcement-bar__close, html.ss-desktop .announcement-bar a { -webkit-app-region: no-drag; }
+html.ss-desktop .announcement-bar :is(.announcement-bar__close, a, button, [role="button"], [tabindex], .ss-nodrag) { -webkit-app-region: no-drag; }
 html.ss-darwin:not(:has(.announcement-bar:not(.ss-banner-preview))) #global-header { padding-left: 80px !important; }
 html.ss-darwin .announcement-bar:not(.ss-banner-preview) { padding-left: 80px !important; }
 html.ss-darwin .hfroute-header { padding-left: 80px !important; }
@@ -317,6 +328,45 @@ html.ss-desktop:not(:has(#global-header)) #ss-app-menu { color: rgba(63, 14, 64,
         btn.addEventListener('click', () => ipcRenderer.send(SMARTSETTER_OPEN_APP_MENU));
         document.body.appendChild(btn);
     }
+
+    // Fallback for header controls the selector list doesn't know (new Mattermost versions, plugin
+    // buttons): anything in the top strip that shows a pointer cursor or is focusable gets
+    // .ss-nodrag. Re-run whenever the header re-renders.
+    const strips = '#global-header, .announcement-bar';
+    const markClickable = () => {
+        document.querySelectorAll<HTMLElement>(strips).forEach((strip) => {
+            strip.querySelectorAll<HTMLElement>('*').forEach((el) => {
+                if (el.classList.contains('ss-nodrag')) {
+                    return;
+                }
+                const cs = getComputedStyle(el);
+                if (cs.cursor === 'pointer' || cs.cursor === 'text' || el.tabIndex >= 0 || el.onclick) {
+                    el.classList.add('ss-nodrag');
+                }
+            });
+        });
+    };
+    let queued = false;
+    const queue = () => {
+        if (queued) {
+            return;
+        }
+        queued = true;
+        setTimeout(() => {
+            queued = false;
+            markClickable();
+        }, 250);
+    };
+    new MutationObserver((records) => {
+        for (const r of records) {
+            const t = r.target as Element;
+            if (t.nodeType === 1 && (t.closest?.(strips) || (t as Element).querySelector?.(strips))) {
+                queue();
+                return;
+            }
+        }
+    }).observe(document.body, {childList: true, subtree: true, attributes: true, attributeFilter: ['class', 'style']});
+    queue();
 }
 if (document.readyState === 'loading') {
     window.addEventListener('DOMContentLoaded', smartSetterFrame);

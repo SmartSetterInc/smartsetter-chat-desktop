@@ -35,6 +35,7 @@ import ViewManager from 'common/views/viewManager';
 import ContextMenu from 'main/contextMenu';
 import allowProtocolDialog from 'main/security/allowProtocolDialog';
 import LocalNetworkAccessManager from 'main/security/localNetworkAccess';
+import {allowGoogleLoginNavigation} from 'main/smartsetterGoogleLogin';
 import {composeUserAgent, openExternalSafely} from 'main/utils';
 
 import {generateHandleConsoleMessage, generateWillFrameNavigate, isCustomProtocol, isMattermostProtocol, showInvalidLinkModal} from './webContentEventsCommon';
@@ -102,6 +103,12 @@ export class WebContentsEventManager {
             }
 
             const serverURL = this.getServerURLFromWebContentsId(webContentsId);
+
+            // SmartSetter: "Sign in with Google" (our plugin's gateway and Google's sign-in pages).
+            if (serverURL && allowGoogleLoginNavigation(webContentsId, serverURL, parsedURL)) {
+                this.log(webContentsId).info('Allowed Google sign-in navigation', {host: parsedURL.host});
+                return;
+            }
 
             if (serverURL && (isTeamUrl(serverURL, parsedURL) || isAdminUrl(serverURL, parsedURL) || isLoginUrl(serverURL, parsedURL) || this.isTrustedPopupWindow(webContentsId))) {
                 return;

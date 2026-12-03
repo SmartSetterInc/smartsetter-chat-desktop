@@ -11,18 +11,34 @@ import ServerManager from 'common/servers/serverManager';
 import {isHttpLink} from 'common/utils/url';
 import Diagnostics from 'main/diagnostics';
 import {localizeMessage} from 'main/i18nManager';
-import UpdateManager from 'main/updateNotifier';
+import SmartSetterUpdater from 'main/smartsetterUpdater';
 import {openExternalSafely} from 'main/utils';
 
 const log = new Logger('Help');
 
+// SmartSetter: "Restart to Update" once an update is downloaded (also in the app/File menu).
+export function restartToUpdateItems(): MenuItemConstructorOptions[] {
+    if (!SmartSetterUpdater.readyVersion) {
+        return [];
+    }
+    return [{
+        id: 'smartsetter-restart-to-update',
+        label: `Restart to Update (${SmartSetterUpdater.readyVersion})`,
+        click() {
+            SmartSetterUpdater.restartNow();
+        },
+    }, {type: 'separator'}];
+}
+
 export default function createHelpMenu(): MenuItemConstructorOptions {
     const submenu: MenuItemConstructorOptions[] = [];
     if (Config.canUpgrade) {
+        // SmartSetter: our updater (auto-update on Windows and macOS, notice elsewhere).
+        submenu.push(...restartToUpdateItems());
         submenu.push({
             label: localizeMessage('main.menus.app.help.checkForUpdates', 'Check for Updates'),
             click() {
-                UpdateManager.checkForUpdates(true);
+                SmartSetterUpdater.checkNow();
             },
         });
         submenu.push({type: 'separator'});

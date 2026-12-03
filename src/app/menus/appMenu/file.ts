@@ -15,6 +15,8 @@ import ViewManager from 'common/views/viewManager';
 import {handleShowSettingsModal} from 'main/app/intercom';
 import {localizeMessage} from 'main/i18nManager';
 
+import {restartToUpdateItems} from './help';
+
 export function createAppMenu(): MenuItemConstructorOptions {
     const appName = app.name;
     return {
@@ -26,6 +28,7 @@ export function createAppMenu(): MenuItemConstructorOptions {
                 role: 'about',
             },
             {type: 'separator'},
+            ...restartToUpdateItems(),
             ...getSettingsAndSignInToAnotherServerMenu(),
             {type: 'separator'},
             {
@@ -52,7 +55,8 @@ export function createFileMenu() {
         fileMenu.push(
             {type: 'separator'},
             ...getSettingsAndSignInToAnotherServerMenu(),
-            {type: 'separator'}, {
+            {type: 'separator'},
+            ...restartToUpdateItems(), {
                 role: 'quit',
                 label: localizeMessage('main.menus.app.file.exit', 'Exit'),
                 accelerator: 'CmdOrCtrl+Q',
