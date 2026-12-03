@@ -6,16 +6,19 @@
 // redirects into the app. Mattermost Desktop only lets the server view navigate to team, login and
 // admin URLs and drops everything else, so the click did nothing. While a Google sign-in is running
 // in a view, this allows the plugin's google/ paths and Google's own sign-in hosts, and sends a plain
-// Chrome user agent to Google (Google refuses sign-in in browsers that say "Electron").
+// Chrome user agent header to Google (Google refuses sign-in in browsers that say "Electron").
 
-import {app, webContents} from 'electron';
+import {app} from 'electron';
 
 import {isInternalURL} from 'common/utils/url';
 
 const GOOGLE_PATH = '/plugins/io.smartsetter.chat/google/';
 const FLOW_MAX_MS = 15 * 60 * 1000;
 
-const flows = new Map<number, {until: number; userAgent: string}>();
+// Don't call webContents.setUserAgent() here: changing it while a navigation is starting makes
+// Chromium reload the current page, which cancels the sign-in navigation. The user agent is
+// rewritten per request instead (googleUserAgentHeader, in onBeforeSendHeaders).
+const flows = new Map<number, number>(); // webContents id -> flow expiry time
 
 export function isGoogleGatewayURL(serverURL: URL, url: URL) {
     return isInternalURL(url, serverURL) && url.pathname.startsWith(GOOGLE_PATH);
@@ -41,36 +44,22 @@ export function browserUserAgent(ua = app.userAgentFallback) {
 }
 
 function flowActive(id: number) {
-    const flow = flows.get(id);
-    if (!flow) {
+    const until = flows.get(id);
+    if (!until) {
         return false;
     }
-    if (Date.now() > flow.until) {
-        endFlow(id);
+    if (Date.now() > until) {
+        flows.delete(id);
         return false;
     }
     return true;
-}
-
-function endFlow(id: number) {
-    const flow = flows.get(id);
-    flows.delete(id);
-    const wc = webContents.fromId(id);
-    if (flow && wc && !wc.isDestroyed()) {
-        wc.setUserAgent(flow.userAgent);
-    }
 }
 
 // Called first in the view's will-navigate/will-redirect handler.
 // true = allow this navigation; false = let Mattermost's normal rules decide.
 export function allowGoogleLoginNavigation(webContentsId: number, serverURL: URL, url: URL) {
     if (isGoogleGatewayURL(serverURL, url)) {
-        if (!flows.has(webContentsId)) {
-            const wc = webContents.fromId(webContentsId);
-            const userAgent = wc?.getUserAgent() || app.userAgentFallback;
-            flows.set(webContentsId, {until: Date.now() + FLOW_MAX_MS, userAgent});
-            wc?.setUserAgent(browserUserAgent(userAgent));
-        }
+        flows.set(webContentsId, Date.now() + FLOW_MAX_MS);
         return true;
     }
     if (!flowActive(webContentsId)) {
@@ -80,8 +69,8 @@ export function allowGoogleLoginNavigation(webContentsId: number, serverURL: URL
         return true;
     }
     if (isInternalURL(url, serverURL)) {
-        // back in the app (after the callback): normal user agent and rules again
-        endFlow(webContentsId);
+        // back in the app (after the callback): normal rules again
+        flows.delete(webContentsId);
     }
     return false;
 }

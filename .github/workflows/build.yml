@@ -177,7 +177,7 @@ jobs:
           {
             echo "### macOS DMG format sizes (arm64 image converted)"
             echo "- built ($(hdiutil imageinfo "$DMG" | awk '/^Format:/{print $2}')): $(stat -f%z "$DMG") bytes"
-            for fmt in UDZO UDBZ ULMO; do
+            for fmt in UDZO ULFO UDBZ ULMO; do
               hdiutil convert "$DMG" -format "$fmt" -o "/tmp/cmp-$fmt.dmg" -quiet && echo "- $fmt: $(stat -f%z "/tmp/cmp-$fmt.dmg") bytes"
               rm -f "/tmp/cmp-$fmt.dmg"
             done
@@ -210,8 +210,10 @@ jobs:
           if arch -x86_64 /usr/bin/true 2>/dev/null; then
             "release/mac/SmartSetter Chat.app/Contents/MacOS/SmartSetter Chat" --remote-debugging-port=9223 > launch-x64.log 2>&1 &
             CDP_PORT=9223 node smartsetter/ci-frame-check.mjs wait
-            pkill -f "release/mac/SmartSetter Chat.app" || true
-            sleep 3
+            pkill -x "SmartSetter Chat" || true
+            # wait until every process (helpers too) is gone, or the next start loses the single-instance lock
+            for i in $(seq 1 30); do pgrep -f "SmartSetter Chat.app" >/dev/null || break; sleep 1; done
+            sleep 2
             echo "Intel build launched under Rosetta: OK"
           else
             echo "Rosetta not available: Intel build not launch-tested"

@@ -213,8 +213,9 @@ const config = {
             width: 540,
             height: 468,
         },
-        // SmartSetter: smaller image than the default UDZO (zlib); opens on macOS 10.11+.
-        format: process.env.SS_DMG_FORMAT || 'ULFO',
+        // SmartSetter: LZMA image, the smallest hdiutil format (measured on 6.4.1 arm64: UDZO 133 MB,
+        // ULFO 122 MB, UDBZ 114 MB, ULMO 95 MB). Opens on macOS 10.15+; the app needs macOS 12+.
+        format: process.env.SS_DMG_FORMAT || 'ULMO',
     },
     win: {
         // SmartSetter: per-user NSIS installer (.exe), unsigned for now.
