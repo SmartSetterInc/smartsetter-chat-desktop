@@ -26,7 +26,7 @@ async function targets() {
 }
 
 // The server view (also while it shows Google's sign-in pages).
-async function serverTarget(timeoutMs = 60000, alsoGoogle = false) {
+async function serverTarget(timeoutMs = Number(process.env.CDP_WAIT_MS || 60000), alsoGoogle = false) {
     const end = Date.now() + timeoutMs;
     while (Date.now() < end) {
         try {
@@ -191,9 +191,33 @@ async function clickTest() {
     // 2. real OS click on the product menu (9-dot grid) and on the avatar
     const productOpen = `Boolean(document.getElementById('switchProductMenu')) || document.getElementById('switchProductMenuButton')?.getAttribute('aria-expanded') === 'true'`;
     const avatarOpen = `Boolean(document.getElementById('userAccountMenu')) || document.getElementById('userAccountMenuButton')?.getAttribute('aria-expanded') === 'true'`;
+    // Control first: a real click on the message box (outside the header) must focus it. It also
+    // activates the window, since the first click on an inactive window may only activate it.
     let osClicks = true;
     let productOk = false;
     try {
+        let focused = '';
+        for (let i = 0; i < 2 && focused !== 'post_textbox'; i++) {
+            const ctl = await evaluate(t, screenPoint('#post_textbox'));
+            if (!ctl) {
+                break;
+            }
+            await evaluate(t, `document.activeElement && document.activeElement.blur && document.activeElement.blur(), true`);
+            const scale = isMac ? 1 : ctl.dpr;
+            osClick(ctl.x * scale, ctl.y * scale);
+            await sleep(800);
+            focused = await evaluate(t, `document.activeElement && document.activeElement.id`);
+            console.log(`control click ${i + 1} on the message box focused: ${focused}`);
+        }
+        if (focused !== 'post_textbox') {
+            console.log('WARN this runner does not deliver synthetic OS clicks; falling back to a CDP click');
+            osClicks = false;
+        }
+    } catch (e) {
+        console.log('OS click not possible here:', String(e).slice(0, 300));
+        osClicks = false;
+    }
+    if (osClicks) {
         productOk = await realClickOpens(t, '#switchProductMenuButton', productOpen, 'product menu');
         if (productOk) {
             const menuRegion = await evaluate(t, regionOf('#switchProductMenu'));
@@ -202,31 +226,17 @@ async function clickTest() {
             failed = failed || menuRegion !== 'no-drag';
             shot('4-product-menu');
             await closeMenus(t);
-        }
-    } catch (e) {
-        console.log('OS click not possible here:', String(e).slice(0, 300));
-        osClicks = false;
-    }
-    if (osClicks && !productOk) {
-        // Was it the drag region, or can't this runner inject mouse events at all? Control: a real
-        // click on the message box (not in the header) must focus it.
-        const ctl = await evaluate(t, screenPoint('#post_textbox'));
-        if (ctl) {
-            await evaluate(t, `document.activeElement && document.activeElement.blur && document.activeElement.blur(), true`);
-            const scale = isMac ? 1 : ctl.dpr;
-            osClick(ctl.x * scale, ctl.y * scale);
-            await sleep(800);
-            const focused = await evaluate(t, `document.activeElement && document.activeElement.id`);
-            console.log('control click on the message box focused:', focused);
-            if (focused === 'post_textbox') {
-                console.log('FAIL a real click reaches the page but not the header product menu (drag region swallows it)');
-                failed = true;
-            } else {
-                console.log('WARN this runner does not deliver synthetic OS clicks; falling back to a CDP click');
-                osClicks = false;
-            }
         } else {
-            osClicks = false;
+            shot('4-product-menu-FAILED');
+            console.log('FAIL a real click reaches the page (control) but not the header product menu (drag region swallows it)');
+            failed = true;
+            // diagnostics: what is under the point, and the main window's (covered) top bar
+            const p = await evaluate(t, screenPoint('#switchProductMenuButton'));
+            console.log('element at point:', await evaluate(t, `(() => { const e = document.elementFromPoint(${p.rect.x + (p.rect.width / 2)}, ${p.rect.y + (p.rect.height / 2)}); return e && (e.tagName + '#' + e.id + '.' + String(e.className).slice(0, 80) + ' region=' + getComputedStyle(e).webkitAppRegion); })()`));
+            const main = (await targets()).find((x) => x.url.startsWith('mattermost-desktop://renderer/index.html'));
+            if (main) {
+                console.log('main window top bar:', JSON.stringify(await evaluate(main, `[...document.querySelectorAll('.topBar, .topBar *')].map((e) => String(e.className).slice(0, 40) + '=' + getComputedStyle(e).webkitAppRegion).slice(0, 12)`)));
+            }
         }
     }
     if (osClicks && productOk) {
