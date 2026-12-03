@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- SignPath artifact configuration for the Windows installer (see "Code signing policy" in README.md).
+     The GitHub artifact is a ZIP (actions/upload-artifact default) holding one NSIS installer. -->
+<artifact-configuration xmlns="http://signpath.io/artifact-configuration/v1">
+  <zip-file>
+    <pe-file path="SmartSetter-Chat-Setup-*.exe" product-name="SmartSetter Chat" max-matches="1">
+      <authenticode-sign/>
+    </pe-file>
+  </zip-file>
+</artifact-configuration>

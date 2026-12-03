@@ -9,6 +9,7 @@ license and notices in [LICENSE.txt](LICENSE.txt) and [NOTICE.txt](NOTICE.txt).
 - Downloads page: https://chat.smartsetter.io/downloads/
 - Builds: GitHub Actions, workflow **Build and publish** (`.github/workflows/build.yml`)
 - Base: upstream tag `v6.4.0`
+- [Code signing policy](#code-signing-policy) (Windows: SignPath Foundation, pending)
 
 ## What we changed
 
@@ -100,16 +101,57 @@ The page https://chat.smartsetter.io/downloads/ has the buttons and steps. Short
   System Settings -> Privacy & Security -> Open Anyway. macOS 14 and earlier: right-click the app -> Open.
 - **Phones:** the official Mattermost app (App Store / Google Play), server URL https://chat.smartsetter.io.
 
-## Signing (not set up)
+## Code signing policy
 
-The apps are unsigned (Windows) and ad-hoc signed (macOS), so the downloaded files show the warnings
-above. To remove them:
+Windows builds of SmartSetter Chat Desktop are to be signed through the SignPath Foundation program
+(application submitted, not active yet):
+free code signing provided by [SignPath.io](https://about.signpath.io/), certificate by
+[SignPath Foundation](https://signpath.org/). The publisher shown on signed files is "SignPath Foundation".
 
-- macOS: Apple Developer Program ($99/yr), Developer ID Application certificate, then set `CSC_LINK`,
-  `CSC_KEY_PASSWORD` and the `APPLE_API_*` notarization secrets, `identity` back to default,
-  `hardenedRuntime: true`, `notarize: true`.
-- Windows: an OV/EV code signing certificate (or Azure Trusted Signing) and `win.azureSignOptions`
-  or `CSC_LINK`. SmartScreen reputation still builds up over time with OV.
+Only the Windows installer (`SmartSetter-Chat-Setup-<version>.exe`) built by the **Build and publish**
+workflow in this repository is submitted for signing. Nothing built outside GitHub Actions is signed.
+
+Team roles:
+
+- Author (committer): [Karim Antar](https://github.com/KarimAntar)
+- Reviewer (reviews every change from people who are not authors, e.g. pull requests): [Karim Antar](https://github.com/KarimAntar)
+- Approver (approves each signing request in SignPath): [Karim Antar](https://github.com/KarimAntar)
+
+All team members use multi-factor authentication on GitHub and SignPath.
+
+Privacy policy: this program will not transfer any information to other networked systems unless
+specifically requested by the user or the person installing or operating it. In detail: the app only
+talks to the SmartSetter Chat server preset by the organization that installs it
+(https://chat.smartsetter.io), checks that server for updates (https://chat.smartsetter.io/downloads/),
+and opens Google's sign-in pages only when the user clicks "Sign in with Google". Crash reporting
+(Sentry) is not configured in these builds (no DSN), so no error reports are sent. The server's own
+privacy terms apply to the chat content stored there.
+
+Uninstall: Windows Settings -> Apps -> SmartSetter Chat -> Uninstall (the NSIS installer registers an
+uninstaller). macOS: drag SmartSetter Chat from Applications to the Trash.
+
+### How signing is wired (off until SignPath approves)
+
+The `build-windows` job has SignPath steps that run only when the repository variable
+`SIGNPATH_ENABLED` is `true` and the run is a version tag (`v*`). They upload the unsigned installer as
+an artifact, submit it with `signpath/github-action-submit-signing-request@v3`, wait for the approver,
+replace the installer with the signed one, rebuild its `.blockmap` and rewrite `latest.yml` (sha512,
+size) so electron-updater accepts it (`smartsetter/signpath-update-latest.js`).
+
+To turn it on after SignPath sends the details:
+
+1. Secret `SIGNPATH_API_TOKEN` (submitter API token from SignPath).
+2. Variables `SIGNPATH_ORGANIZATION_ID`, `SIGNPATH_PROJECT_SLUG` (default `smartsetter-chat-desktop`),
+   `SIGNPATH_SIGNING_POLICY_SLUG` (default `release-signing`), optional
+   `SIGNPATH_ARTIFACT_CONFIGURATION_SLUG`.
+3. In SignPath, use `.signpath/artifact-configuration.xml` (product name "SmartSetter Chat", one
+   version per build) as the artifact configuration.
+4. Variable `SIGNPATH_ENABLED` = `true`, then push a version tag.
+
+macOS stays ad-hoc signed (SignPath Foundation certificates are Windows Authenticode). A proper macOS
+signature needs the Apple Developer Program ($99/yr), a Developer ID Application certificate, then
+`CSC_LINK`, `CSC_KEY_PASSWORD` and the `APPLE_API_*` notarization secrets, `identity` back to default,
+`hardenedRuntime: true`, `notarize: true`.
 
 ## CI secrets and screenshots
 
@@ -121,7 +163,12 @@ asserts the view reaches accounts.google.com (a full Google sign-in can't run in
 clicks the product menu and the avatar with a REAL OS mouse click (`smartsetter/ci-click.swift` /
 `ci-click.ps1`; CDP clicks skip the window's drag hit test) and asserts the menus opened. The mac job also
 mounts the DMG, opens its Finder window and screenshots it, launches the Intel build under Rosetta, and
-prints DMG format sizes. Screenshots: `screenshots-windows` / `screenshots-mac` artifacts.
+prints DMG format sizes. Screenshots: `screenshots-windows` / `screenshots-mac` artifacts. The repo is
+public, so artifacts are public: only the pre-sign-in screenshots (DMG window, splash, login page,
+Google page) stay as plain PNGs; the signed-in ones are encrypted into `signed-in.tar.gz.enc` with the
+`SSCHAT_SHOTS_KEY` secret (`smartsetter/ci-private-shots.sh`; the maintainer keeps a copy of the key),
+or deleted if that secret is missing.
+Decrypt: `openssl enc -d -aes-256-cbc -pbkdf2 -pass file:KEYFILE -in signed-in.tar.gz.enc | tar xz`.
 
 ## Frame pitfalls
 

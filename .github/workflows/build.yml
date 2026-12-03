@@ -21,6 +21,7 @@ concurrency:
 
 permissions:
   contents: read
+  actions: read
 
 env:
   TERM: xterm
@@ -32,7 +33,8 @@ jobs:
     # windows-2022: node-gyp in this Electron toolchain doesn't recognise the Visual Studio 18
     # on windows-latest yet (same image upstream uses).
     runs-on: windows-2022
-    timeout-minutes: 75
+    # 75 min build/tests, plus up to 60 min waiting for the SignPath approver on signed releases.
+    timeout-minutes: 140
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -103,12 +105,55 @@ jobs:
             $log = Join-Path $env:APPDATA 'SmartSetter Chat\logs\main.log'
             if (Test-Path $log) { Get-Content $log -Tail 60 }
           }
+      - name: Keep signed-in screenshots private (public repo)
+        if: always()
+        shell: bash
+        env:
+          SHOTS_KEY: ${{ secrets.SSCHAT_SHOTS_KEY }}
+        run: bash smartsetter/ci-private-shots.sh shots
       - uses: actions/upload-artifact@v4
         if: always()
         with:
           name: screenshots-windows
           path: shots/
           if-no-files-found: ignore
+      # SignPath Foundation code signing (Windows only). OFF until SignPath approves the project and the
+      # repository variable SIGNPATH_ENABLED is "true"; only on version tags. See README "Code signing policy".
+      - name: Upload the unsigned installer for SignPath
+        id: unsigned-windows
+        if: vars.SIGNPATH_ENABLED == 'true' && startsWith(github.ref, 'refs/tags/v')
+        uses: actions/upload-artifact@v4
+        with:
+          name: windows-unsigned
+          path: release/SmartSetter-Chat-Setup-*.exe
+          compression-level: 0
+          retention-days: 3
+          if-no-files-found: error
+      - name: Sign the installer with SignPath (waits for the approver)
+        if: vars.SIGNPATH_ENABLED == 'true' && startsWith(github.ref, 'refs/tags/v')
+        uses: signpath/github-action-submit-signing-request@v3
+        with:
+          api-token: ${{ secrets.SIGNPATH_API_TOKEN }}
+          organization-id: ${{ vars.SIGNPATH_ORGANIZATION_ID }}
+          project-slug: ${{ vars.SIGNPATH_PROJECT_SLUG || 'smartsetter-chat-desktop' }}
+          signing-policy-slug: ${{ vars.SIGNPATH_SIGNING_POLICY_SLUG || 'release-signing' }}
+          artifact-configuration-slug: ${{ vars.SIGNPATH_ARTIFACT_CONFIGURATION_SLUG }}
+          github-artifact-id: ${{ steps.unsigned-windows.outputs.artifact-id }}
+          wait-for-completion: true
+          wait-for-completion-timeout-in-seconds: 3600
+          output-artifact-directory: release-signed
+      - name: Use the signed installer and fix latest.yml
+        if: vars.SIGNPATH_ENABLED == 'true' && startsWith(github.ref, 'refs/tags/v')
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $signed = Get-ChildItem release-signed -Recurse -Filter 'SmartSetter-Chat-Setup-*.exe' | Select-Object -First 1
+          if (-not $signed) { throw 'no signed installer from SignPath' }
+          $sig = Get-AuthenticodeSignature $signed.FullName
+          "signature: $($sig.Status) $($sig.SignerCertificate.Subject)"
+          if ($sig.Status -ne 'Valid') { throw "signature is $($sig.Status)" }
+          Copy-Item $signed.FullName (Join-Path release $signed.Name) -Force
+          node smartsetter/signpath-update-latest.js release
       - uses: actions/upload-artifact@v4
         with:
           name: windows
@@ -252,6 +297,12 @@ jobs:
           if pgrep -x "SmartSetter Chat" >/dev/null; then echo "app is running"; else echo "app exited"; cat launch.log; exit 1; fi
           pkill -x "SmartSetter Chat" || true
           grep -E "SmartSetterUpdater|Google sign-in" launch.log | tail -n 20 || true
+      - name: Keep signed-in screenshots private (public repo)
+        if: always()
+        shell: bash
+        env:
+          SHOTS_KEY: ${{ secrets.SSCHAT_SHOTS_KEY }}
+        run: bash smartsetter/ci-private-shots.sh shots
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -379,6 +430,12 @@ jobs:
           screencapture -x shots/mac-7-updated-app-start.png || true
           tail -n 15 relaunch.log || true
           pkill -x "SmartSetter Chat" || true
+      - name: Keep signed-in screenshots private (public repo)
+        if: always()
+        shell: bash
+        env:
+          SHOTS_KEY: ${{ secrets.SSCHAT_SHOTS_KEY }}
+        run: bash smartsetter/ci-private-shots.sh shots
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -436,6 +493,12 @@ jobs:
           $g.CopyFromScreen($b.Location, [System.Drawing.Point]::Empty, $b.Size)
           $bmp.Save('shots\windows-6-after-update.png'); $g.Dispose(); $bmp.Dispose()
           Get-Process -Name 'SmartSetter Chat' -ErrorAction SilentlyContinue | Stop-Process -Force
+      - name: Keep signed-in screenshots private (public repo)
+        if: always()
+        shell: bash
+        env:
+          SHOTS_KEY: ${{ secrets.SSCHAT_SHOTS_KEY }}
+        run: bash smartsetter/ci-private-shots.sh shots
       - uses: actions/upload-artifact@v4
         if: always()
         with:
