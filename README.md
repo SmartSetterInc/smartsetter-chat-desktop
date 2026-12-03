@@ -95,7 +95,7 @@ The page https://chat.smartsetter.io/downloads/ has the buttons and steps. Short
 - **Windows, no warning:** PowerShell: `irm https://chat.smartsetter.io/downloads/install-windows.ps1 | iex`
 - **Windows, download:** open the `.exe`; on "Windows protected your PC" click More info -> Run anyway.
 - **macOS, no warning:** Terminal: `curl -fsSL https://chat.smartsetter.io/downloads/install-mac.sh | bash`
-- **macOS, download:** drag to Applications and open it once. macOS 15 Sequoia and later: click Done, then
+- **macOS, download:** pick Apple Silicon (M1 and later) or Intel, drag to Applications and open it once. macOS 15 Sequoia and later: click Done, then
   System Settings -> Privacy & Security -> Open Anyway. macOS 14 and earlier: right-click the app -> Open.
 - **Phones:** the official Mattermost app (App Store / Google Play), server URL https://chat.smartsetter.io.
 
