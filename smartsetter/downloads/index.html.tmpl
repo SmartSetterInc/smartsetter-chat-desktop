@@ -1,0 +1,121 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Download SmartSetter Chat</title>
+<link rel="icon" type="image/png" href="/branding/logo-128.png">
+<style>
+  :root { --brand: #611f69; --brand-dark: #4a154b; --ink: #1f1a33; --muted: #5c566b; --line: #e8e1ee; }
+  * { box-sizing: border-box; }
+  body { margin: 0; font-family: "Open Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+         color: var(--ink); background: linear-gradient(135deg, #f6f0ff 0%, #fff 45%, #fff0fb 100%); min-height: 100vh; }
+  header { max-width: 980px; margin: 0 auto; padding: 28px 24px 8px; display: flex; align-items: center; gap: 10px; }
+  header a { display: inline-flex; align-items: center; gap: 10px; text-decoration: none; color: var(--ink); }
+  header img { width: 36px; height: 36px; border-radius: 9px; }
+  header span { font-weight: 700; font-size: 22px; }
+  main { max-width: 980px; margin: 0 auto; padding: 16px 24px 48px; }
+  h1 { font-size: 30px; margin: 18px 0 6px; }
+  .lead { color: var(--muted); margin: 0 0 24px; }
+  .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 20px; }
+  .card { background: #fff; border-top: 4px solid var(--brand); border-radius: 12px; padding: 24px;
+          box-shadow: 0 2px 10px rgba(63, 14, 64, .08); }
+  .card h2 { margin: 0 0 4px; font-size: 20px; display: flex; align-items: center; gap: 8px; }
+  .meta { color: var(--muted); font-size: 13px; margin: 0 0 16px; }
+  .btn { display: inline-block; background: var(--brand); color: #fff; text-decoration: none; font-weight: 600;
+         padding: 11px 18px; border-radius: 6px; }
+  .btn:hover { background: var(--brand-dark); }
+  .btn.secondary { background: #fff; color: var(--brand); border: 1px solid var(--brand); }
+  .btn.secondary:hover { background: #f8f1f9; }
+  h3 { font-size: 15px; margin: 20px 0 6px; }
+  .tag { font-size: 11px; font-weight: 700; color: #fff; background: #2e7d32; border-radius: 10px; padding: 2px 8px; vertical-align: middle; }
+  pre { background: #1f1a33; color: #fff; padding: 10px 12px; border-radius: 6px; overflow-x: auto; font-size: 13px; margin: 6px 0;
+        white-space: pre-wrap; word-break: break-all; }
+  ol { padding-left: 20px; margin: 6px 0; }
+  li { margin: 3px 0; font-size: 14px; }
+  .note { font-size: 13px; color: var(--muted); }
+  .server { font-family: ui-monospace, Menlo, Consolas, monospace; background: #f3edf5; padding: 2px 6px; border-radius: 4px; }
+  .stores { display: flex; gap: 10px; flex-wrap: wrap; margin: 10px 0; }
+  footer { max-width: 980px; margin: 0 auto; padding: 0 24px 32px; color: var(--muted); font-size: 12px; }
+  footer a { color: var(--brand); }
+</style>
+</head>
+<body>
+<header><a href="/"><img src="/branding/logo-128.png" alt=""><span>SmartSetter Chat</span></a></header>
+<main>
+  <h1>Download SmartSetter Chat</h1>
+  <p class="lead">Desktop app version <strong>{{VERSION}}</strong> ({{DATE}}). It opens <span class="server">https://chat.smartsetter.io</span> by itself; just sign in.</p>
+
+  <div class="grid">
+    <section class="card" id="windows">
+      <h2>Windows</h2>
+      <p class="meta">Windows 10 and 11, 64-bit. {{WIN_SIZE}}</p>
+
+      <h3>Easiest: one line in PowerShell <span class="tag">no warning</span></h3>
+      <p class="note">Open PowerShell (Start menu, type PowerShell), paste this line and press Enter:</p>
+      <pre>irm https://chat.smartsetter.io/downloads/install-windows.ps1 | iex</pre>
+      <p class="note">It downloads the latest installer, installs it for your Windows user (no admin needed) and opens the app.</p>
+
+      <h3>Or download the installer</h3>
+      <p><a class="btn" href="{{WIN_FILE}}">Download for Windows (.exe)</a></p>
+      <ol>
+        <li>Open the downloaded <b>{{WIN_FILE}}</b>.</li>
+        <li>Windows may show "Windows protected your PC". Click <b>More info</b>, then <b>Run anyway</b>.
+            (The app isn't code-signed yet, so Windows doesn't know the publisher.)</li>
+        <li>Follow the installer. SmartSetter Chat starts from the Start menu or the desktop icon.</li>
+      </ol>
+    </section>
+
+    <section class="card" id="mac">
+      <h2>macOS</h2>
+      <p class="meta">Apple Silicon and Intel (one universal app), macOS 12 or later. {{MAC_SIZE}}</p>
+
+      <h3>Easiest: one line in Terminal <span class="tag">no warning</span></h3>
+      <p class="note">Open Terminal (Spotlight, type Terminal), paste this line and press Enter:</p>
+      <pre>curl -fsSL https://chat.smartsetter.io/downloads/install-mac.sh | bash</pre>
+      <p class="note">It downloads the latest app, copies it to Applications, clears the "downloaded from the internet" flag and opens it. It may ask for your Mac password if Applications needs it.</p>
+
+      <h3>Or download the disk image</h3>
+      <p><a class="btn" href="{{MAC_FILE}}">Download for Mac (.dmg)</a></p>
+      <ol>
+        <li>Open the .dmg and drag <b>SmartSetter Chat</b> into <b>Applications</b>.</li>
+        <li>Open SmartSetter Chat from Applications. The first time, macOS says it can't check the app for malware
+            (it isn't notarized by Apple yet). Click <b>Done</b> (or Cancel).</li>
+        <li><b>macOS 15 Sequoia and later:</b> open <b>System Settings &gt; Privacy &amp; Security</b>, scroll down to
+            "SmartSetter Chat was blocked", click <b>Open Anyway</b> and confirm with your password.</li>
+        <li><b>macOS 14 and earlier:</b> right-click (or Control-click) the app in Applications, choose <b>Open</b>, then <b>Open</b>.</li>
+        <li>After that it opens normally.</li>
+      </ol>
+    </section>
+  </div>
+
+  <div class="grid" style="margin-top:20px">
+    <section class="card" id="mobile">
+      <h2>Phone (iPhone and Android)</h2>
+      <p class="meta">We use the official Mattermost app.</p>
+      <div class="stores">
+        <a class="btn" href="https://apps.apple.com/us/app/mattermost/id1257222717">App Store (iPhone, iPad)</a>
+        <a class="btn" href="https://play.google.com/store/apps/details?id=com.mattermost.rn">Google Play (Android)</a>
+      </div>
+      <ol>
+        <li>Install <b>Mattermost</b> and open it.</li>
+        <li>Server URL: <span class="server">https://chat.smartsetter.io</span>, display name: SmartSetter.</li>
+        <li>Sign in with your SmartSetter Chat account and allow notifications.</li>
+      </ol>
+    </section>
+
+    <section class="card" id="updates">
+      <h2>Updates</h2>
+      <p class="note">The desktop app checks this page once an hour. When a new version is out it shows a notice;
+         click it to come back here, then run the one-line installer again or download the new file.
+         Your sign-in and settings are kept.</p>
+      <p class="note">Checksums (SHA-256):<br>Windows: <code>{{WIN_SHA}}</code><br>Mac: <code>{{MAC_SHA}}</code></p>
+    </section>
+  </div>
+</main>
+<footer>
+  SmartSetter Chat is built on <a href="https://github.com/mattermost/desktop">Mattermost Desktop</a> (open source, Apache-2.0).
+  Mattermost is a trademark of Mattermost, Inc. Back to <a href="/">chat.smartsetter.io</a>.
+</footer>
+</body>
+</html>

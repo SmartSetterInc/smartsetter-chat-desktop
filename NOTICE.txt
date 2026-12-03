@@ -1,3 +1,12 @@
+SmartSetter Chat
+
+SmartSetter Chat is a modified version of Mattermost Desktop (https://github.com/mattermost/desktop),
+made by SmartSetter in 2026 under the Apache License 2.0. Changes: product name, icons and images,
+preset server (chat.smartsetter.io), update check URL, installer settings. Mattermost is a trademark
+of Mattermost, Inc.; this build is not made or endorsed by Mattermost, Inc.
+
+--------
+
 Mattermost Desktop
 
 © 2016-2017 Mattermost, Inc.  All Rights Reserved.  See LICENSE.txt for license information.

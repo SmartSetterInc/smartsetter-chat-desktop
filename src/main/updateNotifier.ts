@@ -1,8 +1,6 @@
 // Copyright (c) 2016-present Mattermost, Inc. All Rights Reserved.
 // See LICENSE.txt for license information.
 
-import os from 'os';
-
 import {app, ipcMain, net} from 'electron';
 import electronIsDev from 'electron-is-dev';
 import semver from 'semver';
@@ -190,21 +188,9 @@ export class UpdateNotifier {
             return;
         }
 
-        const version = this.versionAvailable;
-        const baseURL = buildConfig.updateNotificationURL;
-        const platform = process.platform;
-        const arch = os.arch();
-
-        switch (platform) {
-        case 'win32':
-            openExternalSafely(`${baseURL}/${version}/${this.getDownloadURL(version, 'win', 'msi', arch)}`);
-            break;
-        case 'darwin':
-            openExternalSafely(`${baseURL}/${version}/${this.getDownloadURL(version, 'mac', 'dmg', arch)}`);
-            break;
-        default:
-            log.error('Unsupported platform for manual download', {platform});
-        }
+        // SmartSetter: our builds are not on releases.mattermost.com; open our downloads page,
+        // which always links the current installer for each OS.
+        openExternalSafely(`${buildConfig.updateNotificationURL}/`);
     };
 
     private openUpdateGuide = (): void => {
@@ -230,10 +216,6 @@ export class UpdateNotifier {
         // eslint-disable-next-line @typescript-eslint/ban-ts-comment
         // @ts-ignore
         return Boolean(__IS_MAC_APP_STORE__);
-    };
-
-    private getDownloadURL = (version: string, platformName: string, fileExt: string, archName: string): string => {
-        return `mattermost-desktop-${version}-${platformName}-${archName}.${fileExt}`;
     };
 
     private skipVersion = (): void => {

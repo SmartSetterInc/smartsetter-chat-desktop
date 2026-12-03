@@ -1,50 +1,97 @@
-# Mattermost Desktop
+# SmartSetter Chat (desktop)
 
-[Mattermost](https://mattermost.com) is an open source platform for secure collaboration across the entire software development lifecycle. This repo is for the native desktop application that's built on [Electron](http://electron.atom.io/); it runs on Windows, Mac, and Linux.
+The SmartSetter Chat desktop app for Windows and macOS. It is the open-source
+[Mattermost Desktop](https://github.com/mattermost/desktop) app (Apache-2.0), rebranded and preset to
+https://chat.smartsetter.io. Upstream's own README is in [README.mattermost.md](README.mattermost.md);
+license and notices in [LICENSE.txt](LICENSE.txt) and [NOTICE.txt](NOTICE.txt).
 
-Originally created as "electron-mattermost" by Yuya Ochiai.
+- Downloads page: https://chat.smartsetter.io/downloads/
+- Builds: GitHub Actions, workflow **Build and publish** (`.github/workflows/build.yml`)
+- Base: upstream tag `v6.4.0`
 
-![mm-desktop-screenshot](https://user-images.githubusercontent.com/52460000/146078917-e1ba8c1f-24e5-4613-8b4b-f3507422f4f2.png)
+## What we changed
 
-[![nightly-builds](https://github.com/mattermost/desktop/actions/workflows/nightly-builds.yaml/badge.svg)](https://github.com/mattermost/desktop/actions/workflows/nightly-builds.yaml)
+| Area | Change | Files |
+|---|---|---|
+| Name | "SmartSetter Chat" (app, executable, menus, installer) | `package.json`, `electron-builder.ts` |
+| App id | `io.smartsetter.chat.desktop` (bundle id, Windows AppUserModelID) | `electron-builder.ts`, `src/main/app/initialize.ts`, `src/main/notifications/dnd-windows.ts`, `src/main/utils.ts` |
+| Server | One fixed server "SmartSetter" = https://chat.smartsetter.io; users can't add servers (`enableServerManagement: false`) | `src/common/config/buildConfig.ts` |
+| Updates | Checks `https://chat.smartsetter.io/downloads/latest.txt` hourly; "Download" opens our downloads page | `buildConfig.ts`, `src/main/updateNotifier.ts` |
+| Icons | App, tray, menu bar, DMG background, installer sidebar, loading logo, all made from `smartsetter/logo512.png` | `smartsetter/make-icons.py` writes `src/assets/**` |
+| About | "Built on Mattermost" with Mattermost's copyright and trademark note | `src/main/smartsetterAbout.ts` |
+| Installers | Windows: per-user NSIS `.exe`. macOS: universal `.dmg`, ad-hoc signed (no Apple certificate) | `electron-builder.ts`, `scripts/afterpack.js` |
+| CI | Upstream workflows removed (they need Mattermost's secrets); ours builds, publishes and tests | `.github/workflows/build.yml` |
+| Install scripts | One-line installers shown on the downloads page | `smartsetter/downloads/` |
 
-## Features
+Every SmartSetter change in upstream files has a `SmartSetter:` comment, so they are easy to find in a merge.
 
-### Desktop integration
-* Server dropdown for access to multiple servers
-* Dedicated tabs for Channels, Boards and Playbooks
-* Desktop Notifications
-* Badges for unread channels and mentions
-* Deep Linking to open Mattermost links directly in the app
-* Runs in the background to reduce the number of open windows
+## Release a new version
 
-## Usage
+1. Merge the upstream release (below) or make our change.
+2. Make sure `version` in `package.json` is the new version (for example `6.4.1`).
+3. Tag and push: `git tag v6.4.1 && git push origin main v6.4.1`.
+   Or run it by hand: Actions -> Build and publish -> Run workflow.
+4. The workflow builds both apps (about 15-20 min), copies them to
+   `/opt/sschat/branding-srv/downloads/` on the chat server, rewrites `latest.json`, `latest.txt` and the
+   page, then runs both one-line installers on fresh Windows and macOS runners.
+5. Installed apps see the new version within an hour and show an update notice.
 
-### Installation
-Detailed guides are available at [docs.mattermost.com](https://docs.mattermost.com/install/desktop-app-install.html).
+The version must be plain `X.Y.Z` (the update check compares versions; a `-beta` suffix makes the app
+look for a different file). To ship our own fix on the same upstream base, bump the patch number.
 
-1. Download a file from the [downloads page](https://mattermost.com/download/#mattermostApps) or from the [releases page](https://github.com/mattermost/desktop/releases).
-2. Run the installer or unzip the archive.
-3. Launch Mattermost from your Applications folder, menu, or the unarchived folder.
-4. On the first launch, please enter a name and URL for your Mattermost server. For example, `https://mattermost.example.com`.
+## Merge a new Mattermost Desktop release
 
-### Configuration
-You can show the dialog from menu bar.
+```bash
+git fetch upstream --tags
+git checkout -b update-v6.5.0 main
+git merge v6.5.0                      # the upstream release tag
+```
 
-Configuration will be saved into Electron's userData directory:
+Expected conflicts and how to resolve them:
 
-* `%APPDATA%\Mattermost` on Windows
-* `~/Library/Application Support/Mattermost` on OS X
-* `~/.config/Mattermost` on Linux
+- `.github/workflows/*` deleted here, changed upstream: keep them deleted (`git rm <file>`).
+- `package.json` / `package-lock.json`: take upstream's dependencies and version, keep our name,
+  productName, description, author, desktopName, homepage and repository.
+- `electron-builder.ts`, `buildConfig.ts`, `updateNotifier.ts`, `initialize.ts`: keep every `SmartSetter:` block.
+- `README.md`: keep ours; take upstream's changes into `README.mattermost.md` if you like.
+- Images in `src/assets`: take either side, then run `python3 smartsetter/make-icons.py` (needs Pillow)
+  so all images are ours again.
 
-A custom data directory location can be specified with:
+Then check for new "Mattermost" strings that users see (`grep -rn "Mattermost" i18n/en.json`), bump
+nothing else, open a PR, and tag after merging. Don't run npm or Electron builds on the Hermes host
+(8 GB, OOM history): CI does the builds.
 
-* `Mattermost.exe --args --data-dir C:\my-mattermost-data` on Windows
-* `open /Applications/Mattermost.app/ --args --data-dir ~/my-mattermost-data/` on macOS 
-* `./com.Mattermost.Desktop --args --data-dir ~/my-mattermost-data/` on Linux
+## Updates per OS
 
-## Custom App Deployments
-Our [docs provide a guide](https://docs.mattermost.com/deployment/desktop-app-deployment.html) on how to customize and distribute your own Mattermost Desktop App, including how to distribute the official Windows Desktop App silently to end users, pre-configured with the server URL and other app settings.
+The app has no silent self-updater (Mattermost Desktop 6.x only has an update notice). Every hour it
+reads `latest.txt` from our downloads folder and, if the version is newer, shows a notice; clicking
+"Download" opens https://chat.smartsetter.io/downloads/. Users then run the one-line installer again
+(or download the new file). This works the same on Windows and macOS and doesn't need code signing.
+It never contacts Mattermost's release server.
 
-## Development and Making Contributions
-Our [developer guide](https://developers.mattermost.com/contribute/desktop/) has detailed information on how to set up your development environment, develop, and test changes to the Desktop App.
+## Install (what users do)
+
+The page https://chat.smartsetter.io/downloads/ has the buttons and steps. Short version:
+
+- **Windows, no warning:** PowerShell: `irm https://chat.smartsetter.io/downloads/install-windows.ps1 | iex`
+- **Windows, download:** open the `.exe`; on "Windows protected your PC" click More info -> Run anyway.
+- **macOS, no warning:** Terminal: `curl -fsSL https://chat.smartsetter.io/downloads/install-mac.sh | bash`
+- **macOS, download:** drag to Applications and open it once. macOS 15 Sequoia and later: click Done, then
+  System Settings -> Privacy & Security -> Open Anyway. macOS 14 and earlier: right-click the app -> Open.
+- **Phones:** the official Mattermost app (App Store / Google Play), server URL https://chat.smartsetter.io.
+
+## Signing (not set up)
+
+The apps are unsigned (Windows) and ad-hoc signed (macOS), so the downloaded files show the warnings
+above. To remove them:
+
+- macOS: Apple Developer Program ($99/yr), Developer ID Application certificate, then set `CSC_LINK`,
+  `CSC_KEY_PASSWORD` and the `APPLE_API_*` notarization secrets, `identity` back to default,
+  `hardenedRuntime: true`, `notarize: true`.
+- Windows: an OV/EV code signing certificate (or Azure Trusted Signing) and `win.azureSignOptions`
+  or `CSC_LINK`. SmartScreen reputation still builds up over time with OV.
+
+## CI secrets
+
+`SSCHAT_SSH_KEY` (deploy key `github-actions-desktop@smartsetter-chat-desktop` in ubuntu's
+authorized_keys on the chat server) and `SSCHAT_KNOWN_HOSTS`.

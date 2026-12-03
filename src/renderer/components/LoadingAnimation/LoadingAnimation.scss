@@ -317,3 +317,13 @@
     stroke-dashoffset: 0;
   }
 }
+
+// SmartSetter: our logo inside the spinner instead of the Mattermost compass.
+// The compass stays in the DOM (hidden) because its animation events drive the loading state.
+.LoadingAnimation {
+  background: url('../../../assets/smartsetter-loading.png') center / 52px 52px no-repeat;
+
+  .LoadingAnimation__compass {
+    visibility: hidden;
+  }
+}

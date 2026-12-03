@@ -1,0 +1,243 @@
+name: Build and publish
+
+# Builds SmartSetter Chat for Windows (.exe) and macOS (.dmg), then copies them to
+# https://chat.smartsetter.io/downloads/ and tests the one-line installers on real runners.
+# Runs on a version tag push (v6.4.0) or by hand: Actions -> Build and publish -> Run workflow.
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+    inputs:
+      publish:
+        description: "Publish to chat.smartsetter.io/downloads after building"
+        type: boolean
+        default: true
+
+concurrency:
+  group: desktop-release
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+env:
+  TERM: xterm
+
+jobs:
+  build-windows:
+    runs-on: windows-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: ".nvmrc"
+          cache: npm
+          cache-dependency-path: package-lock.json
+      - name: Check the tag matches package.json
+        if: startsWith(github.ref, 'refs/tags/v')
+        shell: bash
+        run: test "v$(node -p "require('./package.json').version")" = "${GITHUB_REF_NAME}"
+      - name: Install dependencies
+        shell: powershell
+        env:
+          PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD: 1
+        run: |
+          npm i -g node-gyp
+          node-gyp install
+          node-gyp install --devdir="C:\Users\runneradmin\.electron-gyp" --target=$(node -p "require('./package.json').devDependencies.electron") --dist-url="https://electronjs.org/headers"
+          npm ci --openssl_fips=''
+      - name: Build
+        shell: bash
+        run: |
+          npm run build-prod
+          npx electron-builder --win nsis --x64 --publish=never
+          ls -la release
+      - name: Smoke test (package metadata and a 20 s launch)
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $exe = 'release\win-unpacked\SmartSetter Chat.exe'
+          if (-not (Test-Path $exe)) { throw "missing $exe" }
+          $vi = (Get-Item $exe).VersionInfo
+          "ProductName=$($vi.ProductName) FileDescription=$($vi.FileDescription) CompanyName=$($vi.CompanyName) Version=$($vi.ProductVersion) Copyright=$($vi.LegalCopyright)"
+          node smartsetter/inspect-asar.js release/win-unpacked/resources/app.asar
+          $p = Start-Process -FilePath $exe -ArgumentList '--disable-gpu' -PassThru
+          Start-Sleep -Seconds 20
+          $alive = Get-Process -Name 'SmartSetter Chat' -ErrorAction SilentlyContinue
+          if (-not $alive) { throw 'app exited within 20 s' }
+          "running processes: $($alive.Count)"
+          $alive | Stop-Process -Force
+          $log = Join-Path $env:APPDATA 'SmartSetter Chat\logs\main.log'
+          if (Test-Path $log) { Get-Content $log -Tail 40 }
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows
+          path: release/SmartSetter-Chat-Setup-*.exe
+          compression-level: 0
+          retention-days: 14
+          if-no-files-found: error
+
+  build-mac:
+    runs-on: macos-latest
+    timeout-minutes: 60
+    env:
+      MACOS_NOTIFICATION_STATE_NO_SDK_CHECK: true
+      CSC_IDENTITY_AUTO_DISCOVERY: false
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: ".nvmrc"
+          cache: npm
+          cache-dependency-path: package-lock.json
+      - name: Install dependencies
+        env:
+          PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD: 1
+        run: npm ci
+      - name: Build (universal, ad-hoc signed)
+        run: |
+          npm run build-prod
+          npx electron-builder --mac dmg --universal --publish=never
+          ls -la release
+      - name: Smoke test (signature, architectures, metadata and a 20 s launch)
+        run: |
+          set -euo pipefail
+          APP="release/mac-universal/SmartSetter Chat.app"
+          test -d "$APP"
+          codesign -dv --verbose=2 "$APP" 2>&1 | grep -E "Identifier|Signature|TeamIdentifier|flags"
+          codesign --verify --deep --strict "$APP" && echo "codesign verify: OK"
+          lipo -archs "$APP/Contents/MacOS/SmartSetter Chat"
+          /usr/libexec/PlistBuddy -c "Print :CFBundleIdentifier" -c "Print :CFBundleName" -c "Print :CFBundleShortVersionString" "$APP/Contents/Info.plist"
+          node smartsetter/inspect-asar.js "$APP/Contents/Resources/app.asar"
+          hdiutil imageinfo release/SmartSetter-Chat-*-mac-universal.dmg | grep -E "Format:|Total Bytes" || true
+          "$APP/Contents/MacOS/SmartSetter Chat" > launch.log 2>&1 &
+          sleep 20
+          if pgrep -x "SmartSetter Chat" >/dev/null; then echo "app is running"; else echo "app exited"; cat launch.log; exit 1; fi
+          pkill -x "SmartSetter Chat" || true
+          tail -n 30 launch.log || true
+      - uses: actions/upload-artifact@v4
+        with:
+          name: mac
+          path: release/SmartSetter-Chat-*.dmg
+          compression-level: 0
+          retention-days: 14
+          if-no-files-found: error
+
+  publish:
+    needs: [build-windows, build-mac]
+    if: startsWith(github.ref, 'refs/tags/v') || inputs.publish
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    environment:
+      name: downloads
+      url: https://chat.smartsetter.io/downloads/
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist
+          merge-multiple: true
+      - name: Write latest.json, latest.txt and the downloads page
+        run: |
+          VERSION=$(node -p "require('./package.json').version")
+          echo "VERSION=$VERSION" >> "$GITHUB_ENV"
+          python3 smartsetter/render-downloads.py dist "$VERSION"
+          ls -la dist
+      - name: SSH key
+        run: |
+          mkdir -p ~/.ssh
+          printf '%s\n' "${{ secrets.SSCHAT_SSH_KEY }}" > ~/.ssh/deploy_key
+          chmod 600 ~/.ssh/deploy_key
+          printf '%s\n' "${{ secrets.SSCHAT_KNOWN_HOSTS }}" > ~/.ssh/known_hosts
+      - name: Copy to chat.smartsetter.io/downloads
+        env:
+          HOST: ubuntu@184.72.77.183
+        run: |
+          SSH="ssh -i $HOME/.ssh/deploy_key"
+          $SSH "$HOST" 'rm -rf /tmp/sschat-dl && mkdir /tmp/sschat-dl'
+          scp -q -i ~/.ssh/deploy_key dist/* "$HOST":/tmp/sschat-dl/
+          $SSH "$HOST" "sudo VERSION=$VERSION bash -s" <<'EOF'
+          set -euo pipefail
+          D=/opt/sschat/branding-srv/downloads
+          S=/tmp/sschat-dl
+          mkdir -p "$D"
+          # Installers first, then the files that point at them, each swapped in with mv
+          # (the folder is bind-mounted into Caddy, so never delete the folder itself).
+          for f in "$S"/SmartSetter-Chat-* "$S"/install-mac.sh "$S"/install-windows.ps1 "$S"/index.html "$S"/latest.json "$S"/latest.txt; do
+            n=$(basename "$f")
+            install -m 644 "$f" "$D/.$n.tmp"
+            mv -f "$D/.$n.tmp" "$D/$n"
+          done
+          # Keep only the current version's installers.
+          find "$D" -maxdepth 1 -name 'SmartSetter-Chat-*' ! -name "*-$VERSION.exe" ! -name "*-$VERSION-*" -print -delete
+          rm -rf "$S"
+          ls -la "$D"
+          EOF
+      - name: Check the live files
+        run: |
+          set -euo pipefail
+          B=https://chat.smartsetter.io/downloads
+          test "$(curl -fsS $B/latest.txt)" = "$VERSION"
+          curl -fsS $B/latest.json
+          for f in dist/SmartSetter-Chat-* ; do
+            n=$(basename "$f")
+            remote=$(curl -fsSI "$B/$n" | tr -d '\r' | awk 'tolower($1)=="content-length:"{print $2}')
+            echo "$n local=$(stat -c%s "$f") remote=$remote"
+            test "$remote" = "$(stat -c%s "$f")"
+          done
+          curl -fsS $B/ | grep -q "version <strong>$VERSION</strong>"
+          curl -fsS $B/install-mac.sh | head -3
+          curl -fsS $B/install-windows.ps1 | head -3
+          {
+            echo "### SmartSetter Chat $VERSION published"
+            echo "- Page: $B/"
+            for f in dist/SmartSetter-Chat-*; do echo "- $B/$(basename "$f") ($(du -h "$f" | cut -f1))"; done
+          } >> "$GITHUB_STEP_SUMMARY"
+
+  verify-install-mac:
+    needs: publish
+    runs-on: macos-latest
+    timeout-minutes: 20
+    steps:
+      - name: Run the one-line installer from the downloads page
+        run: curl -fsSL https://chat.smartsetter.io/downloads/install-mac.sh | bash
+      - name: Check the installed app
+        run: |
+          set -euo pipefail
+          APP="/Applications/SmartSetter Chat.app"
+          test -d "$APP"
+          /usr/libexec/PlistBuddy -c "Print :CFBundleIdentifier" -c "Print :CFBundleShortVersionString" "$APP/Contents/Info.plist"
+          if xattr -lr "$APP" | grep -q com.apple.quarantine; then echo "quarantine attribute still present"; exit 1; fi
+          echo "no quarantine attribute"
+          codesign -dv "$APP" 2>&1 | grep -E "Signature|Identifier"
+          spctl --assess --type execute "$APP" 2>&1 || echo "(Gatekeeper would reject a quarantined copy: expected without an Apple certificate)"
+          sleep 10
+          if pgrep -x "SmartSetter Chat" >/dev/null; then echo "app is running after install"; else echo "app not running"; exit 1; fi
+          pkill -x "SmartSetter Chat" || true
+
+  verify-install-windows:
+    needs: publish
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - name: Run the one-line installer from the downloads page
+        shell: pwsh
+        run: irm https://chat.smartsetter.io/downloads/install-windows.ps1 | iex
+      - name: Check the installed app
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $exe = Join-Path $env:LOCALAPPDATA 'Programs\SmartSetter Chat\SmartSetter Chat.exe'
+          if (-not (Test-Path $exe)) { throw "missing $exe" }
+          (Get-Item $exe).VersionInfo | Format-List ProductName, ProductVersion, CompanyName
+          $zone = Get-Item $exe -Stream Zone.Identifier -ErrorAction SilentlyContinue
+          if ($zone) { throw 'installed exe has a Zone.Identifier (Mark-of-the-Web)' } else { 'no Mark-of-the-Web on the installed app' }
+          $lnk = Join-Path $env:APPDATA 'Microsoft\Windows\Start Menu\Programs\SmartSetter Chat.lnk'
+          "Start menu shortcut: $(Test-Path $lnk)"
+          Get-ItemProperty 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\*' | Where-Object DisplayName -like 'SmartSetter*' | Format-List DisplayName, DisplayVersion, Publisher
+          Start-Sleep -Seconds 10
+          $p = Get-Process -Name 'SmartSetter Chat' -ErrorAction SilentlyContinue
+          if (-not $p) { throw 'app not running after install' }
+          "app is running ($($p.Count) processes)"
+          $p | Stop-Process -Force

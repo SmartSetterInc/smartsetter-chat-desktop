@@ -19,7 +19,11 @@ function getMacVersions() {
 }
 
 const config = {
-    appId: 'Mattermost.Desktop',
+    // SmartSetter: own app id (Windows AppUserModelID, macOS bundle id) so it never collides
+    // with the official Mattermost app.
+    appId: 'io.smartsetter.chat.desktop',
+    productName: 'SmartSetter Chat',
+    copyright: 'Copyright © SmartSetter. Built on Mattermost Desktop (Apache-2.0), © Mattermost, Inc.',
     artifactName: '${version}/${name}-${version}-${os}-${arch}.${ext}',
     directories: {
         buildResources: 'src/assets',
@@ -59,7 +63,7 @@ const config = {
     ],
     protocols: [
         {
-            name: 'Mattermost',
+            name: 'SmartSetter Chat',
             schemes: [
                 'mattermost',
             ],
@@ -122,11 +126,15 @@ const config = {
     },
     mac: {
         category: 'public.app-category.productivity',
+        // SmartSetter: dmg only (no store, no electron-updater zip).
         target: [
-            'zip',
             'dmg',
         ],
         darkModeSupport: true,
+        // SmartSetter: no Apple certificate yet, so ad-hoc sign ("-") so the app runs on Apple Silicon.
+        // Hardened runtime and notarization need a Developer ID; turn them back on with one.
+        identity: '-',
+        notarize: false,
         extraResources: [
             {
                 filter: [
@@ -135,14 +143,14 @@ const config = {
                 ],
             },
         ],
-        hardenedRuntime: true,
-        gatekeeperAssess: true,
+        hardenedRuntime: false,
+        gatekeeperAssess: false,
         entitlements: './resources/mac/entitlements.mac.plist',
         entitlementsInherit: './resources/mac/entitlements.mac.inherit.plist',
         extendInfo: {
             NSMicrophoneUsageDescription: 'Microphone access is used to capture audio for voice communication and recordings.',
             NSCameraUsageDescription: 'Camera access is used to capture video for video conferencing and recordings.',
-            NSFocusStatusUsageDescription: 'Focus status is used by Mattermost to determine whether to send notifications or not.',
+            NSFocusStatusUsageDescription: 'Focus status is used by SmartSetter Chat to determine whether to send notifications or not.',
             LSFileQuarantineEnabled: true,
         },
         x64ArchFiles: '**/node_modules/@koromix/koffi-darwin-*/darwin_*/koffi.node',
@@ -164,6 +172,8 @@ const config = {
         provisioningProfile: './dev.provisionprofile',
     },
     dmg: {
+        title: 'SmartSetter Chat ${version}',
+        artifactName: 'SmartSetter-Chat-${version}-mac-${arch}.${ext}',
         background: 'src/assets/osx/DMG_BG.png',
         contents: [
             {
@@ -184,9 +194,9 @@ const config = {
         },
     },
     win: {
+        // SmartSetter: per-user NSIS installer (.exe), unsigned for now.
         target: [
-            'zip',
-            'msi',
+            'nsis',
         ],
         extraFiles: [
             {
@@ -207,6 +217,21 @@ const config = {
             endpoint: 'https://eus.codesigning.azure.net',
             publisherName: 'CN="Mattermost, Inc.", O="Mattermost, Inc.", L=Palo Alto, S=California, C=US',
         } : null,
+    },
+    nsis: {
+        artifactName: 'SmartSetter-Chat-Setup-${version}.${ext}',
+        oneClick: false,
+        perMachine: false,
+        allowElevation: true,
+        allowToChangeInstallationDirectory: true,
+        createDesktopShortcut: true,
+        createStartMenuShortcut: true,
+        shortcutName: 'SmartSetter Chat',
+        uninstallDisplayName: 'SmartSetter Chat',
+        installerIcon: 'src/assets/icon.ico',
+        uninstallerIcon: 'src/assets/icon.ico',
+        installerSidebar: 'smartsetter/installerSidebar.bmp',
+        uninstallerSidebar: 'smartsetter/installerSidebar.bmp',
     },
     msi: {
         additionalWixArgs: ['-ext', 'WixUtilExtension'],

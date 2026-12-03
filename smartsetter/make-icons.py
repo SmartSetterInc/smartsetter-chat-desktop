@@ -1,0 +1,155 @@
+#!/usr/bin/env python3
+"""Builds every SmartSetter icon and image the desktop app needs from smartsetter/logo512.png.
+
+Run from the repo root:  python3 smartsetter/make-icons.py   (needs Pillow)
+It overwrites the Mattermost images in src/assets and writes the installer images to smartsetter/.
+Re-run it after merging an upstream release (upstream changes to these files are replaced).
+"""
+import os
+
+from PIL import Image, ImageChops, ImageDraw, ImageFont
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+ASSETS = os.path.join(ROOT, 'src', 'assets')
+OUT = os.path.join(ROOT, 'smartsetter')
+LOGO = Image.open(os.path.join(OUT, 'logo512.png')).convert('RGBA')
+
+AUBERGINE = (74, 21, 75)       # sidebar #4a154b
+AUBERGINE_DARK = (53, 13, 54)  # team bar #350d36
+BUTTON = (97, 31, 105)         # buttons #611f69
+MENTION = (205, 37, 83)        # mentions #cd2553
+UNREAD = (244, 114, 200)       # active border #f472c8
+FONT_BOLD = '/usr/share/fonts/truetype/noto/NotoSans-Bold.ttf'
+FONT = '/usr/share/fonts/truetype/noto/NotoSans-Regular.ttf'
+
+
+def rounded(size, margin_ratio=0.0, radius_ratio=0.2237):
+    """Logo as a rounded square of `size` px, with optional transparent margin (macOS style)."""
+    big = 1024
+    body = int(big * (1 - 2 * margin_ratio))
+    logo = LOGO.resize((body, body), Image.LANCZOS)
+    mask = Image.new('L', (body * 4, body * 4), 0)
+    ImageDraw.Draw(mask).rounded_rectangle((0, 0, body * 4 - 1, body * 4 - 1), radius=int(body * 4 * radius_ratio), fill=255)
+    mask = mask.resize((body, body), Image.LANCZOS)
+    logo.putalpha(ImageChops.multiply(logo.getchannel('A'), mask))
+    canvas = Image.new('RGBA', (big, big), (0, 0, 0, 0))
+    off = (big - body) // 2
+    canvas.alpha_composite(logo, (off, off))
+    return canvas.resize((size, size), Image.LANCZOS)
+
+
+def glyph_mask():
+    """The white 'tt' people mark from the logo, as an alpha mask cropped to its bounds."""
+    r, g, b, _ = LOGO.split()
+    low = ImageChops.darker(ImageChops.darker(r, g), b)
+    mask = low.point(lambda v: max(0, min(255, int((v - 170) * 255 / 85))))
+    return mask.crop(mask.getbbox())
+
+
+GLYPH = glyph_mask()
+
+
+def glyph(size, color, pad_ratio=0.06):
+    """Glyph centred on a transparent square of `size` px, filled with `color`."""
+    big = 512
+    inner = int(big * (1 - 2 * pad_ratio))
+    w, h = GLYPH.size
+    scale = inner / max(w, h)
+    m = GLYPH.resize((max(1, int(w * scale)), max(1, int(h * scale))), Image.LANCZOS)
+    canvas = Image.new('RGBA', (big, big), (0, 0, 0, 0))
+    fill = Image.new('RGBA', m.size, color + (255,))
+    fill.putalpha(m)
+    canvas.alpha_composite(fill, ((big - m.size[0]) // 2, (big - m.size[1]) // 2))
+    return canvas.resize((size, size), Image.LANCZOS)
+
+
+def with_dot(img, color, ratio=0.42, cut=True):
+    """Adds a badge dot at the top right (cut-out ring keeps it readable on any background)."""
+    size = img.size[0]
+    big = 512
+    im = img.resize((big, big), Image.LANCZOS)
+    d = int(big * ratio)
+    x0, y0 = big - d, 0
+    if cut:
+        hole = Image.new('L', (big, big), 255)
+        ImageDraw.Draw(hole).ellipse((x0 - big * 0.06, y0 - big * 0.06, x0 + d + big * 0.06, y0 + d + big * 0.06), fill=0)
+        im.putalpha(ImageChops.multiply(im.getchannel('A'), hole))
+    dot = Image.new('RGBA', (big, big), (0, 0, 0, 0))
+    ImageDraw.Draw(dot).ellipse((x0, y0, x0 + d - 1, y0 + d - 1), fill=color + (255,))
+    im.alpha_composite(dot)
+    return im.resize((size, size), Image.LANCZOS)
+
+
+def save_ico(path, make):
+    sizes = [16, 20, 24, 32, 40, 48, 64, 128, 256]
+    imgs = [make(s) for s in sizes]
+    imgs[-1].save(path, format='ICO', sizes=[(s, s) for s in sizes], append_images=imgs[:-1])
+
+
+def main():
+    # App icons
+    rounded(1024, margin_ratio=0.098, radius_ratio=0.2237).save(os.path.join(ASSETS, 'icon.icns'), format='ICNS')
+    save_ico(os.path.join(ASSETS, 'icon.ico'), lambda s: rounded(s, radius_ratio=0.18))
+    rounded(48, radius_ratio=0.18).save(os.path.join(ASSETS, 'appicon_48.png'))
+    canvas = Image.new('RGBA', (32, 32), (0, 0, 0, 0))
+    canvas.alpha_composite(rounded(28, radius_ratio=0.18), (2, 2))
+    canvas.save(os.path.join(ASSETS, 'appicon_with_spacing_32.png'))
+    rounded(512, radius_ratio=0.18).save(os.path.join(ASSETS, 'linux', 'app_icon.png'))
+    rounded(208, radius_ratio=0.2237).save(os.path.join(ASSETS, 'smartsetter-loading.png'))
+    rounded(256, radius_ratio=0.18).save(os.path.join(OUT, 'icon-256.png'))
+
+    # Windows tray (colour logo; unread = pink dot, mention = red dot)
+    win = os.path.join(ASSETS, 'windows')
+    for theme in ('light', 'dark'):
+        save_ico(os.path.join(win, f'tray_{theme}.ico'), lambda s: rounded(s, radius_ratio=0.18))
+        save_ico(os.path.join(win, f'tray_{theme}_unread.ico'), lambda s: with_dot(rounded(s, radius_ratio=0.18), UNREAD))
+        save_ico(os.path.join(win, f'tray_{theme}_mention.ico'), lambda s: with_dot(rounded(s, radius_ratio=0.18), MENTION))
+
+    # macOS menu bar: template images (black + alpha, macOS tints them)
+    menu = os.path.join(ASSETS, 'osx', 'menuIcons')
+    for s in (16, 20, 24, 32):
+        for scale, suffix in ((1, ''), (2, '@2x')):
+            px = s * scale
+            glyph(px, (0, 0, 0)).save(os.path.join(menu, f'MenuIcon{s}Template{suffix}.png'))
+            with_dot(glyph(px, (0, 0, 0)), (0, 0, 0), ratio=0.38).save(os.path.join(menu, f'MenuIconUnread{s}Template{suffix}.png'))
+
+    # Linux top bar (not shipped by our CI, kept consistent)
+    lin = os.path.join(ASSETS, 'linux')
+    for theme, color in (('dark', (255, 255, 255)), ('light', (0, 0, 0))):
+        for scale, suffix in ((1, ''), (2, '@2x')):
+            px = 16 * scale
+            glyph(px, color).save(os.path.join(lin, f'top_bar_{theme}_16{suffix}.png'))
+            with_dot(glyph(px, color), UNREAD, ratio=0.4).save(os.path.join(lin, f'top_bar_{theme}_unread_16{suffix}.png'))
+            with_dot(glyph(px, color), MENTION, ratio=0.4).save(os.path.join(lin, f'top_bar_{theme}_mention_16{suffix}.png'))
+
+    # DMG window background (542 x 353, icons at x 135 and 407, y 165)
+    for scale, name in ((1, 'DMG_BG.png'), (2, 'DMG_BG@2x.png')):
+        w, h = 542 * scale, 353 * scale
+        bg = Image.new('RGBA', (w, h), (247, 242, 247, 255))  # light body: Finder draws icon labels in black
+        
+        d = ImageDraw.Draw(bg)
+        d.rectangle((0, 0, w, 64 * scale), fill=AUBERGINE + (255,))
+        bg.alpha_composite(rounded(36 * scale, radius_ratio=0.2237), (18 * scale, 14 * scale))
+        d.text((64 * scale, 32 * scale), 'SmartSetter Chat', font=ImageFont.truetype(FONT_BOLD, 22 * scale), fill='white', anchor='lm')
+        d.text((w // 2, 255 * scale), 'Drag SmartSetter Chat into Applications', font=ImageFont.truetype(FONT_BOLD, 15 * scale), fill=AUBERGINE, anchor='mm')
+        d.text((w // 2, 282 * scale), 'First start help: chat.smartsetter.io/downloads', font=ImageFont.truetype(FONT, 12 * scale), fill=BUTTON, anchor='mm')
+        d.text((w // 2, 335 * scale), 'Built on Mattermost', font=ImageFont.truetype(FONT, 10 * scale), fill=(140, 110, 145), anchor='mm')
+        # arrow between the two icon slots
+        y = 165 * scale
+        d.line((205 * scale, y, 330 * scale, y), fill=BUTTON, width=4 * scale)
+        d.polygon([(338 * scale, y), (322 * scale, y - 10 * scale), (322 * scale, y + 10 * scale)], fill=BUTTON)
+        bg.convert('RGB').save(os.path.join(ASSETS, 'osx', name))
+
+    # NSIS installer sidebar (welcome and finish pages), 164 x 314 BMP
+    side = Image.new('RGBA', (164, 314), AUBERGINE + (255,))
+    side.alpha_composite(rounded(96, radius_ratio=0.2237), (34, 60))
+    d = ImageDraw.Draw(side)
+    d.text((82, 186), 'SmartSetter', font=ImageFont.truetype(FONT_BOLD, 18), fill='white', anchor='mm')
+    d.text((82, 208), 'Chat', font=ImageFont.truetype(FONT_BOLD, 18), fill='white', anchor='mm')
+    d.text((82, 296), 'Built on Mattermost', font=ImageFont.truetype(FONT, 10), fill=(200, 170, 205), anchor='mm')
+    side.convert('RGB').save(os.path.join(OUT, 'installerSidebar.bmp'))
+    print('icons written')
+
+
+if __name__ == '__main__':
+    main()
