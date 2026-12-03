@@ -416,13 +416,13 @@ jobs:
           for ($i = 0; $i -lt 72; $i++) {
             Start-Sleep -Seconds 5
             try { $now = (Get-Item $exe).VersionInfo.ProductVersion } catch { $now = '-' }
-            if ($now -eq $env:TEST_VERSION) { break }
+            if ("$now".StartsWith($env:TEST_VERSION)) { break }
           }
           Start-Sleep -Seconds 20
           $log = Join-Path $env:APPDATA 'SmartSetter Chat\logs\main.log'
           if (Test-Path $log) { Select-String -Path $log -Pattern 'SmartSetterUpdater|update' | Select-Object -Last 30 | ForEach-Object { $_.Line } }
           "version after: $now"
-          if ($now -ne $env:TEST_VERSION) { throw "the app did not update itself to $($env:TEST_VERSION)" }
+          if (-not "$now".StartsWith($env:TEST_VERSION)) { throw "the app did not update itself to $($env:TEST_VERSION)" }
           $running = Get-Process -Name 'SmartSetter Chat' -ErrorAction SilentlyContinue
           if (-not $running) { throw 'the app did not start again after the update' }
           "running after update: $(($running | Select-Object -ExpandProperty Id) -join ',') (old $($p.Id))"

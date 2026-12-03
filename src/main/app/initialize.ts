@@ -423,11 +423,13 @@ async function initializeAfterAppReady() {
         updateSpellCheckerLocales();
     }
 
+    // SmartSetter: the defaults used on the very first start have no autoCheckForUpdates (only the
+    // config validator adds true later), so treat "not set" as on.
     if (typeof Config.canUpgrade === 'undefined') {
         // windows might not be ready, so we have to wait until it is
         Config.once('update', () => {
             log.debug('checkForUpdates');
-            if (Config.canUpgrade && Config.autoCheckForUpdates) {
+            if (Config.canUpgrade && Config.autoCheckForUpdates !== false) {
                 setTimeout(() => {
                     smartSetterUpdater.start(); // SmartSetter: auto-update (falls back to the notice)
                 }, 5000);
@@ -435,7 +437,7 @@ async function initializeAfterAppReady() {
                 log.info(`Autoupgrade disabled: ${Config.canUpgrade}`);
             }
         });
-    } else if (Config.canUpgrade && Config.autoCheckForUpdates) {
+    } else if (Config.canUpgrade && Config.autoCheckForUpdates !== false) {
         setTimeout(() => {
             smartSetterUpdater.start(); // SmartSetter: auto-update (falls back to the notice)
         }, 5000);
