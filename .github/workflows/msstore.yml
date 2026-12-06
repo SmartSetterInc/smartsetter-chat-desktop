@@ -114,9 +114,12 @@ jobs:
           retention-days: 30
           if-no-files-found: error
       - name: Test-sign a copy, install it with Add-AppxPackage, start it from the package
-        shell: pwsh
+        # Windows PowerShell 5.1: the Appx module (Add-AppxPackage) doesn't load in pwsh 7.
+        shell: powershell
         run: |
           $ErrorActionPreference = 'Stop'
+          # Store screenshots must be at least 1366 x 768 (the runner starts at 1024 x 768).
+          try { Set-DisplayResolution -Width 1920 -Height 1080 -Force; 'display: 1920 x 1080' } catch { "display resolution unchanged: $_" }
           $appx = Get-ChildItem release -Filter 'SmartSetter-Chat-*.appx' | Select-Object -First 1
           New-Item -ItemType Directory -Force test-install, shots | Out-Null
           $test = Join-Path (Resolve-Path test-install) $appx.Name
