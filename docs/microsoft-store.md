@@ -102,9 +102,10 @@ In the app: **Start your submission**. Fill each section:
   screen sharing / Desktop notifications / Sign in with Google / ERP alerts in chat
 - Screenshots (Desktop, at least 1366 x 768 PNG; 1 to 10): use the files in
   `docs/microsoft-store/` (from the landing page demo team, made-up people and messages, safe to
-  publish) plus the login screen from the CI run (`msstore-2-login.png` in the
-  screenshots-msstore artifact, 1920 x 1080). Do NOT use the signed-in CI screenshots: they show
-  real staff names (that is why the workflow encrypts them).
+  publish): `store-1-app.png`, `store-2-channels.png`, plus `store-3-login.png`, the login screen of
+  the MSIX build running on the CI runner (1920 x 1080, from the screenshots-msstore artifact). Do
+  NOT use the signed-in CI screenshots: they show real staff names (that is why the workflow
+  encrypts them).
 - Store logos: optional, the package already has the app logo. If asked for a 300 x 300 logo, use
   `src/assets/appx/Square150x150Logo.scale-200.png`.
 - Short description: "Team chat for SmartSetter: channels, DMs, calls and alerts."

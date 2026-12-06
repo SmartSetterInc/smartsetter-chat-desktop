@@ -9,7 +9,9 @@ license and notices in [LICENSE.txt](LICENSE.txt) and [NOTICE.txt](NOTICE.txt).
 - Downloads page: https://chat.smartsetter.io/downloads/
 - Builds: GitHub Actions, workflow **Build and publish** (`.github/workflows/build.yml`)
 - Base: upstream tag `v6.4.0`
-- [Code signing policy](#code-signing-policy) (Windows: SignPath Foundation, pending)
+- [Code signing policy](#code-signing-policy) (SignPath Foundation declined; not active)
+- Microsoft Store (MSIX) build, signed by Microsoft after certification: workflow **Microsoft Store package**
+  (`.github/workflows/msstore.yml`), steps in [docs/microsoft-store.md](docs/microsoft-store.md)
 
 ## What we changed
 
@@ -87,6 +89,7 @@ Every app checks on start and every hour. It never contacts Mattermost's servers
   Only when the app is in `/Applications` or `~/Applications` and writable; otherwise it shows the old notice
   that opens the downloads page. After an update macOS may ask again for camera/mic/notification permission
   (ad-hoc signatures change with every build).
+- **Microsoft Store build:** our updater is off (no checks, no menu item, no notices); the Store updates it.
 - Test switches (CI only): `SSCHAT_UPDATE_URL` (must be below `https://chat.smartsetter.io/downloads/`) and
   `SSCHAT_UPDATE_TEST_RESTART=1` (restart as soon as the update is ready).
 
@@ -104,7 +107,8 @@ The page https://chat.smartsetter.io/downloads/ has the buttons and steps. Short
 ## Code signing policy
 
 Windows builds of SmartSetter Chat Desktop are to be signed through the SignPath Foundation program
-(application in progress, not active yet):
+(SignPath Foundation declined the application in December 2026, so this is not active; Windows signing
+now goes through the Microsoft Store, see docs/microsoft-store.md):
 free code signing provided by [SignPath.io](https://about.signpath.io/), certificate by
 [SignPath Foundation](https://signpath.org/). The publisher shown on signed files is "SignPath Foundation".
 
