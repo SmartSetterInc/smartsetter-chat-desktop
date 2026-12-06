@@ -93,17 +93,19 @@ jobs:
           if (($caps -notcontains 'microphone') -or ($caps -notcontains 'webcam')) { throw "device capabilities: $caps" }
           if ($names -contains 'app/resources/app-update.yml') { throw 'the Store package must not contain app-update.yml (our update feed)' }
           if (-not ($names -contains 'resources.pri')) { throw 'resources.pri missing (scaled logos)' }
+          $signed = $names -contains 'AppxSignature.p7x'
+          "package signed: $signed (expected: False, Microsoft signs it after certification)"
           $assets = @($names | Where-Object { $_ -like 'assets/*' })
           "assets in package: $($assets.Count)"
           if ($assets.Count -lt 30) { throw 'Store logos missing' }
           node smartsetter/inspect-asar.js release/win-unpacked/resources/app.asar
           {
             "### Microsoft Store package"
-            "- File: $($appx.Name), $($appx.Length) bytes (unsigned; Microsoft signs it after certification)"
+            "- File: $($appx.Name), $($appx.Length) bytes, signed: $signed (Microsoft signs it after certification)"
             "- Identity Name: $($id.Name)"
             "- Publisher: $($id.Publisher)"
             "- PublisherDisplayName: $($props.PublisherDisplayName)"
-            "- Version: $($id.Version)"
+            "- Version: $($id.Version), Windows $($m.Package.Dependencies.TargetDeviceFamily.MinVersion) or later"
             if (-not $env:MSSTORE_IDENTITY_NAME) { "- **Test identity values** (repository variables MSSTORE_* not set): not for the Store" }
           } | Out-File -Append -Encoding utf8 $env:GITHUB_STEP_SUMMARY
       - uses: actions/upload-artifact@v4
@@ -154,7 +156,12 @@ jobs:
           Start-Process "shell:AppsFolder\$($pkg.PackageFamilyName)!$appId"
           Start-Sleep -Seconds 6
           pwsh -NoProfile -File smartsetter/ci-shot.ps1 'shots\msstore-1-splash.png'
-          Start-Sleep -Seconds 25
+          Start-Sleep -Seconds 20
+          # Maximize the app window so the login screenshot can be reused in the Store listing.
+          Add-Type -Namespace CI -Name Win -MemberDefinition '[DllImport("user32.dll")] public static extern bool ShowWindow(System.IntPtr h, int n); [DllImport("user32.dll")] public static extern bool SetForegroundWindow(System.IntPtr h);'
+          $win = Get-Process -Name 'SmartSetter Chat' -ErrorAction SilentlyContinue | Where-Object { $_.MainWindowHandle -ne 0 } | Select-Object -First 1
+          if ($win) { [CI.Win]::ShowWindow($win.MainWindowHandle, 3) | Out-Null; [CI.Win]::SetForegroundWindow($win.MainWindowHandle) | Out-Null }
+          Start-Sleep -Seconds 5
           pwsh -NoProfile -File smartsetter/ci-shot.ps1 'shots\msstore-2-login.png'
           $procs = @(Get-Process -Name 'SmartSetter Chat' -ErrorAction SilentlyContinue)
           if ($procs.Count -eq 0) { throw 'the app is not running' }
@@ -162,10 +169,10 @@ jobs:
           "running processes: $($procs.Count), from: $paths"
           if (-not ($paths | Where-Object { $_ -like '*\WindowsApps\*' })) { throw 'the app is not running from the MSIX package' }
           # Packaged apps write %APPDATA% into the package's private folder.
-          $logs = @(
+          $logs = @(@(
             (Join-Path $env:LOCALAPPDATA "Packages\$($pkg.PackageFamilyName)\LocalCache\Roaming\SmartSetter Chat\logs\main.log"),
             (Join-Path $env:APPDATA 'SmartSetter Chat\logs\main.log')
-          ) | Where-Object { Test-Path $_ }
+          ) | Where-Object { Test-Path $_ })
           if (-not $logs) { throw 'main.log not found' }
           $log = Get-Content $logs[0] -Raw
           "log: $($logs[0])"

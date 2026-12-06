@@ -275,6 +275,9 @@ const config = {
         backgroundColor: 'transparent',
         languages: ['en-US'],
         showNameOnTiles: false,
+        // Windows 10 1809 or later (electron-builder's default minimum is 2016's 10.0.14316).
+        minVersion: '10.0.17763.0',
+        maxVersionTested: '10.0.26100.0',
         customManifestPath: 'resources/windows/appx/AppxManifest.xml',
         artifactName: 'SmartSetter-Chat-${version}-${arch}.appx',
     },
