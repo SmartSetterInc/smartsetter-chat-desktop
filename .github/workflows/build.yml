@@ -520,7 +520,7 @@ jobs:
         run: bash smartsetter/mac-notarize-dmg.sh release/SmartSetter-Chat-*.dmg
       - name: notarytool call shape (fake API key; Apple must refuse it)
         run: |
-          set -uo pipefail
+          set +e -uo pipefail
           K="$RUNNER_TEMP/AuthKey_FAKE.p8"
           /usr/bin/openssl ecparam -name prime256v1 -genkey -noout | /usr/bin/openssl pkcs8 -topk8 -nocrypt -out "$K"
           DMG=$(ls release/SmartSetter-Chat-*-mac-arm64.dmg)
@@ -534,7 +534,7 @@ jobs:
           rm -f "$K"
       - name: Launch the hardened app (information only)
         run: |
-          set -uo pipefail
+          set +e -uo pipefail
           # Library validation needs an Apple-issued Team ID, so a self-signed hardened app may be stopped
           # by macOS here; the real Developer ID build is launch-tested in build-mac.
           APP="release/mac-arm64/SmartSetter Chat.app"
