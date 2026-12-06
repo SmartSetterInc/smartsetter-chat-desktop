@@ -18,6 +18,10 @@ function getMacVersions() {
     return {bundleShortVersion: stableVersion, bundleVersion: buildVersion};
 }
 
+// SmartSetter: Developer ID signing + notarization only when CI asks for it (see the mac section).
+const macSigned = process.env.SSCHAT_MAC_SIGN === '1';
+const macNotarize = macSigned && process.env.SSCHAT_MAC_NOTARIZE !== '0';
+
 const config = {
     // SmartSetter: own app id (Windows AppUserModelID, macOS bundle id) so it never collides
     // with the official Mattermost app.
@@ -146,10 +150,15 @@ const config = {
         ],
         artifactName: 'SmartSetter-Chat-${version}-mac-${arch}.${ext}',
         darkModeSupport: true,
-        // SmartSetter: no Apple certificate yet, so ad-hoc sign ("-") so the app runs on Apple Silicon.
-        // Hardened runtime and notarization need a Developer ID; turn them back on with one.
-        identity: '-',
-        notarize: false,
+        // SmartSetter: signing mode (docs/mac-signing.md).
+        // Default (no Apple secrets in CI): ad-hoc signature ("-"), no hardened runtime, no notarization,
+        // exactly as before. With SSCHAT_MAC_SIGN=1 (CI sets it when the Apple secrets exist):
+        // Developer ID Application certificate from the build keychain (CSC_NAME = Team ID), hardened
+        // runtime, and notarization with the App Store Connect API key (APPLE_API_KEY, APPLE_API_KEY_ID,
+        // APPLE_API_ISSUER); @electron/notarize staples the ticket to the .app before the dmg and zip
+        // are made. SSCHAT_MAC_NOTARIZE=0 signs without notarizing (update-test build, dry run).
+        ...(macSigned ? {} : {identity: '-'}),
+        notarize: macNotarize,
         extraResources: [
             {
                 filter: [
@@ -158,11 +167,12 @@ const config = {
                 ],
             },
         ],
-        hardenedRuntime: false,
+        hardenedRuntime: macSigned,
         gatekeeperAssess: false,
         // SmartSetter: upstream's list minus com.apple.developer.usernotifications.communication,
-        // a restricted entitlement that needs a provisioning profile; with an ad-hoc signature
-        // macOS kills the app at launch (SIGKILL) if it is present.
+        // a restricted entitlement that needs a provisioning profile (also with Developer ID); without
+        // one macOS kills the app at launch (SIGKILL) if it is present. Microphone, camera, audio input
+        // and allow-jit stay: calls need them under the hardened runtime.
         entitlements: './smartsetter/entitlements.mac.plist',
         entitlementsInherit: './resources/mac/entitlements.mac.inherit.plist',
         extendInfo: {

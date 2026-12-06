@@ -3,8 +3,10 @@
 // Windows: electron-updater (generic provider, our latest.yml + NSIS .exe + .blockmap). It downloads in
 //   the background and installs when the app quits; "Restart to Update" installs right away.
 // macOS: our own updater, because Squirrel.Mac (electron-updater's mac path) needs a Developer ID
-//   signature and our build is ad-hoc signed. It reads latest.json, downloads the zip for this Mac's
-//   architecture, checks its SHA-256, unzips it with ditto, removes the quarantine flag, and when the
+//   signature on BOTH the installed and the new build (so ad-hoc installs could never move to a signed
+//   build through it); ours works for ad-hoc and Developer ID builds alike. It reads latest.json,
+//   downloads the zip for this Mac's architecture, checks its SHA-256, unzips it with ditto, removes
+//   the quarantine flag, and when the
 //   app quits a small detached script swaps the .app in place (old -> .old, new -> app, delete .old),
 //   re-signs ad-hoc if needed and relaunches when the person chose "Restart to Update".
 //   If the app isn't in a writable Applications folder, it falls back to the update notice that opens
@@ -286,11 +288,32 @@ export class SmartSetterUpdater {
             throw new Error(`zip did not contain ${app.name}.app`);
         }
         await execFileAsync('/usr/bin/xattr', ['-dr', 'com.apple.quarantine', stagedApp]).catch(() => undefined);
-        try {
-            await execFileAsync('/usr/bin/codesign', ['--verify', '--deep', '--strict', stagedApp]);
-        } catch {
-            log.warn('staged app signature check failed, signing ad-hoc again');
-            await execFileAsync('/usr/bin/codesign', ['--force', '--deep', '--sign', '-', stagedApp]);
+        const myTeam = await macTeamId(this.macBundlePath());
+        if (myTeam) {
+            // Developer ID build (docs/mac-signing.md): the update must carry a valid signature from the
+            // same Apple team. Never re-sign it ad-hoc: that would bring back the Keychain prompt and
+            // drop the notarization.
+            try {
+                await execFileAsync('/usr/bin/codesign', ['--verify', '--deep', '--strict', stagedApp]);
+            } catch {
+                fs.rmSync(dir, {recursive: true, force: true});
+                throw new Error(`${zipName}: signature check failed`);
+            }
+            const newTeam = await macTeamId(stagedApp);
+            if (newTeam !== myTeam) {
+                fs.rmSync(dir, {recursive: true, force: true});
+                throw new Error(`${zipName}: signed by team ${newTeam || 'none'}, expected ${myTeam}`);
+            }
+            log.info('staged app signature OK', {team: newTeam});
+        } else {
+            // Ad-hoc build (no Apple certificate). The update may be ad-hoc or Developer ID signed: both
+            // are kept as they are when valid, so an ad-hoc install moves to the signed build by itself.
+            try {
+                await execFileAsync('/usr/bin/codesign', ['--verify', '--deep', '--strict', stagedApp]);
+            } catch {
+                log.warn('staged app signature check failed, signing ad-hoc again');
+                await execFileAsync('/usr/bin/codesign', ['--force', '--deep', '--sign', '-', stagedApp]);
+            }
         }
         fs.writeFileSync(marker, JSON.stringify({version: latest.version, sha256: zipSha}));
         this.macStaged = {appPath: stagedApp, version: latest.version};
@@ -312,6 +335,18 @@ export class SmartSetterUpdater {
         });
         child.unref();
     };
+}
+
+// Team ID of a signed .app ("TeamIdentifier=" in codesign -dv), or undefined for ad-hoc/unsigned.
+async function macTeamId(appPath: string): Promise<string | undefined> {
+    try {
+        const {stderr} = await execFileAsync('/usr/bin/codesign', ['-dv', '--verbose=2', appPath]);
+        const match = (/^TeamIdentifier=(.+)$/m).exec(String(stderr));
+        const team = match ? match[1].trim() : '';
+        return team && team !== 'not set' ? team : undefined;
+    } catch {
+        return undefined;
+    }
 }
 
 // Arguments: <pid of the quitting app> <installed .app> <new .app> <relaunch 0|1> <staging dir>

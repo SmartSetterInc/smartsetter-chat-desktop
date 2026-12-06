@@ -12,6 +12,8 @@ license and notices in [LICENSE.txt](LICENSE.txt) and [NOTICE.txt](NOTICE.txt).
 - [Code signing policy](#code-signing-policy) (SignPath Foundation declined; not active)
 - Microsoft Store (MSIX) build, signed by Microsoft after certification: workflow **Microsoft Store package**
   (`.github/workflows/msstore.yml`), steps in [docs/microsoft-store.md](docs/microsoft-store.md)
+- Mac Developer ID signing + notarization: ready in CI, switches on when the Apple secrets exist
+  (waiting on SmartSetter Inc's Apple Developer Program approval); steps in [docs/mac-signing.md](docs/mac-signing.md)
 
 ## What we changed
 
@@ -26,7 +28,7 @@ license and notices in [LICENSE.txt](LICENSE.txt) and [NOTICE.txt](NOTICE.txt).
 | Frame | Slack-style window: no server dropdown, tabs row or "+"; the web app fills the window and its header is the title bar (only its empty background drags; every control in it is no-drag, plus a MutationObserver fallback; the covered main-window top bar is no-drag while the server view is shown, see "Frame pitfalls") (macOS traffic lights over it, Windows white window buttons over it, menu button at top left; Alt also opens the menu). One tab only; no server or tab items in menus | `src/main/utils.ts`, `src/app/windows/baseWindow.ts`, `src/app/preload/externalAPI.ts`, `src/renderer/components/MainPage.tsx`, `src/common/views/viewManager.ts`, `src/app/menus/appMenu/{file,window}.ts`, `src/main/smartsetterAbout.ts` |
 | Splash | Logo inside a white spinner on aubergine | `src/renderer/components/LoadingScreen/LoadingScreen.scss`, `LoadingAnimation.scss` |
 | About | "Built on Mattermost" with Mattermost's copyright and trademark note | `src/main/smartsetterAbout.ts` |
-| Installers | Windows: per-user NSIS `.exe` (+ `.blockmap`, `latest.yml`). macOS: separate Apple Silicon and Intel `.dmg` (ULFO) and `.zip` (for the updater), ad-hoc signed (no Apple certificate). Only English Chromium locale files (`electronLanguages`), `compression: maximum` | `electron-builder.ts`, `scripts/afterpack.js` |
+| Installers | Windows: per-user NSIS `.exe` (+ `.blockmap`, `latest.yml`). macOS: separate Apple Silicon and Intel `.dmg` (ULFO) and `.zip` (for the updater), ad-hoc signed until the Apple secrets exist, then Developer ID signed, hardened, notarized and stapled ([docs/mac-signing.md](docs/mac-signing.md)). Only English Chromium locale files (`electronLanguages`), `compression: maximum` | `electron-builder.ts`, `scripts/afterpack.js` |
 | DMG window | 540 x 468 window, icons at y 170, texts below the icon labels and above Finder's title and status bars | `smartsetter/make-icons.py dmg`, `electron-builder.ts` (`dmg`) |
 | CI | Upstream workflows removed (they need Mattermost's secrets); ours builds, publishes and tests | `.github/workflows/build.yml` |
 | Install scripts | One-line installers shown on the downloads page | `smartsetter/downloads/` |
@@ -80,7 +82,9 @@ Every app checks on start and every hour. It never contacts Mattermost's servers
   (`latest.yml`, the NSIS `.exe` and its `.blockmap`, published by CI). It downloads in the background,
   installs silently when the app quits (`autoInstallOnAppQuit`), and "Restart to Update" (File menu, Help
   menu, notice) installs and restarts right away. Works unsigned (no `publisherName`, so no signature check).
-- **macOS:** our own updater (`src/main/smartsetterUpdater.ts`), because Squirrel.Mac needs a Developer ID.
+- **macOS:** our own updater (`src/main/smartsetterUpdater.ts`), because Squirrel.Mac needs a Developer ID on
+  the installed app too (so it could not move ad-hoc installs to the signed build). A Developer ID install
+  only accepts updates signed by the same Apple team and never re-signs them ad-hoc.
   It reads `latest.json`, downloads `SmartSetter-Chat-<v>-mac-<arm64|x64>.zip` for this Mac's architecture
   to the temp folder, checks the SHA-256, unzips with `ditto`, removes the quarantine flag and checks the
   ad-hoc signature. When the app quits, a detached script waits for it to exit, swaps the app

@@ -1,9 +1,12 @@
 #!/bin/bash
 # SmartSetter Chat installer for macOS.
 #   curl -fsSL https://chat.smartsetter.io/downloads/install-mac.sh | bash
-# Downloads the current .dmg (version from latest.json), copies the app to /Applications,
-# removes the quarantine flag (so Gatekeeper doesn't block the unsigned app) and opens it.
-# Options (env): SSCHAT_DOWNLOADS=<base url>, SSCHAT_NO_OPEN=1 (install only).
+# Downloads the current .dmg (version from latest.json), copies the app to /Applications and opens it.
+# Quarantine flag: an unsigned (ad-hoc) build gets it removed so Gatekeeper doesn't block it. A build
+# that is Developer ID signed and notarized passes Gatekeeper as it is, so it is left alone
+# (docs/mac-signing.md). Override with SSCHAT_STRIP_QUARANTINE=1 (always remove) or 0 (never).
+# Options (env): SSCHAT_DOWNLOADS=<base url>, SSCHAT_NO_OPEN=1 (install only),
+#   SSCHAT_STRIP_QUARANTINE=auto|1|0 (default auto).
 set -euo pipefail
 
 BASE="${SSCHAT_DOWNLOADS:-https://chat.smartsetter.io/downloads}"
@@ -71,13 +74,26 @@ fi
 say "Copying to $DEST"
 $SUDO rm -rf "$DEST"
 $SUDO ditto "$MNT/$APP_NAME.app" "$DEST"
-$SUDO xattr -dr com.apple.quarantine "$DEST" 2>/dev/null || true
 
 hdiutil detach "$MNT" -quiet >/dev/null 2>&1 || true
 rm -rf "$MNT"
 
-if xattr -lr "$DEST" 2>/dev/null | grep -q com.apple.quarantine; then
-  fail "the quarantine flag is still set on $DEST"
+STRIP="${SSCHAT_STRIP_QUARANTINE:-auto}"
+if [ "$STRIP" = "auto" ]; then
+  # spctl judges the app the way Gatekeeper does for a downloaded copy
+  ASSESS="$(spctl --assess --type execute -vv "$DEST" 2>&1 || true)"
+  if printf '%s\n' "$ASSESS" | grep -q 'source=Notarized Developer ID'; then
+    say "Signed and notarized by Apple: no Gatekeeper warning"
+    STRIP=0
+  else
+    STRIP=1
+  fi
+fi
+if [ "$STRIP" = "1" ]; then
+  $SUDO xattr -dr com.apple.quarantine "$DEST" 2>/dev/null || true
+  if xattr -lr "$DEST" 2>/dev/null | grep -q com.apple.quarantine; then
+    fail "the quarantine flag is still set on $DEST"
+  fi
 fi
 say "Installed SmartSetter Chat $VERSION"
 
