@@ -17,6 +17,8 @@ const port = process.env.CDP_PORT || '9222';
 const step = process.argv[2] || 'check';
 // Prefix of the server view's URL (the app is at /app since #247; the root also works).
 const SERVER = 'https://chat.smartsetter.io';
+// #247: the app's server URL is SERVER/app; navigating the view to root paths counts as external.
+const APP = `${SERVER}/app`;
 const isMac = process.platform === 'darwin';
 const prefix = process.env.CI_PREFIX || (isMac ? 'mac' : 'windows');
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -282,7 +284,7 @@ async function clickTest() {
 
 async function googleTest() {
     const t = await serverTarget();
-    await evaluate(t, `(location.pathname.startsWith('/login') || (location.href = '${SERVER}/login'), true)`);
+    await evaluate(t, `(location.pathname.replace(/^\\/app/, '').startsWith('/login') || (location.href = '${APP}/login'), true)`);
     await sleep(3000);
     const t2 = await serverTarget();
     if (!(await waitFor(t2, `Boolean(document.getElementById('ss-google-login'))`, 30000))) {
@@ -319,7 +321,7 @@ async function googleTest() {
         process.exit(1);
     }
     shot('2b-google');
-    await evaluate(g, `(location.href = '${SERVER}/login', true)`);
+    await evaluate(g, `(location.href = '${APP}/login', true)`);
     await sleep(4000);
     const back = await serverTarget(30000);
     console.log('back on', back.url);
@@ -348,7 +350,7 @@ if (step === 'wait') {
     if (status !== 200) {
         process.exit(1);
     }
-    await evaluate(t, `(location.href = '${SERVER}/smartsetter-guests/channels/town-square', true)`);
+    await evaluate(t, `(location.href = '${APP}/smartsetter-guests/channels/town-square', true)`);
     await sleep(15000);
     console.log(JSON.stringify(await evaluate(await serverTarget(), frameState), null, 2));
 }
