@@ -8,6 +8,7 @@ import JsonFileManager from 'common/JsonFileManager';
 import {Logger} from 'common/log';
 import {copy} from 'common/utils/util';
 import * as Validator from 'common/Validator';
+import {isWindowsStoreBuild} from 'common/windowsStore';
 
 import type {
     AnyConfig,
@@ -222,6 +223,10 @@ export class Config extends EventEmitter {
     }
 
     get canUpgrade() {
+        // SmartSetter: the Microsoft Store updates the Store build, so our updater stays off there.
+        if (isWindowsStoreBuild()) {
+            return false;
+        }
         return process.env.NODE_ENV === 'test' || (this.buildConfigData?.enableUpdateNotifications && !(this.policyConfigData && this.policyConfigData?.enableUpdateNotifications === false));
     }
 

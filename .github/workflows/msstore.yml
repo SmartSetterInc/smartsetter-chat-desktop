@@ -1,0 +1,193 @@
+name: Microsoft Store package
+
+# Builds the Microsoft Store (MSIX) package of SmartSetter Chat for Windows: an unsigned .appx that
+# is uploaded to Partner Center, where Microsoft signs it for free after certification. Then it
+# test-signs a copy with a throwaway self-signed certificate, installs it on the runner with
+# Add-AppxPackage, starts it from the package and takes screenshots.
+#
+# The package identity comes from the repository variables MSSTORE_IDENTITY_NAME, MSSTORE_PUBLISHER
+# and MSSTORE_PUBLISHER_DISPLAY_NAME (Partner Center > the app > Product identity). Without them it
+# builds with test values (fine for testing, not for the Store). See docs/microsoft-store.md.
+#
+# The normal .exe/.dmg builds (build.yml) and the one-line installers are not affected.
+# Runs by hand (Actions -> Microsoft Store package -> Run workflow) or when a GitHub release is published.
+on:
+  workflow_dispatch:
+  release:
+    types: [published]
+
+concurrency:
+  group: msstore-${{ github.ref }}
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+env:
+  TERM: xterm
+
+jobs:
+  build-msstore:
+    # windows-2022: same reason as build.yml (node-gyp and Visual Studio 18 on windows-latest).
+    runs-on: windows-2022
+    timeout-minutes: 75
+    env:
+      SSCHAT_WINDOWS_STORE: "true"
+      MSSTORE_IDENTITY_NAME: ${{ vars.MSSTORE_IDENTITY_NAME }}
+      MSSTORE_PUBLISHER: ${{ vars.MSSTORE_PUBLISHER }}
+      MSSTORE_PUBLISHER_DISPLAY_NAME: ${{ vars.MSSTORE_PUBLISHER_DISPLAY_NAME }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: ".nvmrc"
+          cache: npm
+          cache-dependency-path: package-lock.json
+      - name: Check the release tag matches package.json
+        if: github.event_name == 'release'
+        shell: bash
+        run: test "v$(node -p "require('./package.json').version")" = "${GITHUB_REF_NAME}"
+      - name: Install dependencies
+        shell: powershell
+        env:
+          PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD: 1
+        run: |
+          npm i -g node-gyp
+          node-gyp install
+          node-gyp install --devdir="C:\Users\runneradmin\.electron-gyp" --target=$(node -p "require('./package.json').devDependencies.electron") --dist-url="https://electronjs.org/headers"
+          npm ci --openssl_fips=''
+      - name: Build the Store package (.appx, unsigned)
+        shell: bash
+        run: |
+          if [ -z "$MSSTORE_IDENTITY_NAME" ] || [ -z "$MSSTORE_PUBLISHER" ] || [ -z "$MSSTORE_PUBLISHER_DISPLAY_NAME" ]; then
+            echo "::warning::MSSTORE_* repository variables are not all set: building with TEST identity values (not accepted by the Store). See docs/microsoft-store.md."
+          fi
+          npm run build-prod
+          npx electron-builder --win appx --x64 --publish=never
+          ls -la release
+      - name: Check the package (manifest, identity, no update feed)
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $appx = Get-ChildItem release -Filter 'SmartSetter-Chat-*.appx' | Select-Object -First 1
+          if (-not $appx) { throw 'no .appx built' }
+          Add-Type -AssemblyName System.IO.Compression.FileSystem
+          $zip = [System.IO.Compression.ZipFile]::OpenRead($appx.FullName)
+          try {
+            $entry = $zip.GetEntry('AppxManifest.xml')
+            $reader = New-Object System.IO.StreamReader($entry.Open())
+            $manifestText = $reader.ReadToEnd(); $reader.Close()
+            $names = $zip.Entries | ForEach-Object { $_.FullName }
+          } finally { $zip.Dispose() }
+          $manifestText
+          [xml]$m = $manifestText
+          $id = $m.Package.Identity
+          $props = $m.Package.Properties
+          $app = $m.Package.Applications.Application
+          $expectedName = if ($env:MSSTORE_IDENTITY_NAME) { $env:MSSTORE_IDENTITY_NAME } else { 'SmartSetterInc.SmartSetterChatTest' }
+          if ($id.Name -ne $expectedName) { throw "Identity Name is $($id.Name), expected $expectedName" }
+          if ($env:MSSTORE_PUBLISHER -and $id.Publisher -ne $env:MSSTORE_PUBLISHER) { throw "Publisher is $($id.Publisher)" }
+          if ($props.DisplayName -ne 'SmartSetter Chat') { throw "DisplayName is $($props.DisplayName)" }
+          if ($app.Executable -ne 'app\SmartSetter Chat.exe') { throw "Executable is $($app.Executable)" }
+          $caps = $m.Package.Capabilities.DeviceCapability | ForEach-Object { $_.Name }
+          if (($caps -notcontains 'microphone') -or ($caps -notcontains 'webcam')) { throw "device capabilities: $caps" }
+          if ($names -contains 'app/resources/app-update.yml') { throw 'the Store package must not contain app-update.yml (our update feed)' }
+          if (-not ($names -contains 'resources.pri')) { throw 'resources.pri missing (scaled logos)' }
+          $assets = @($names | Where-Object { $_ -like 'assets/*' })
+          "assets in package: $($assets.Count)"
+          if ($assets.Count -lt 30) { throw 'Store logos missing' }
+          node smartsetter/inspect-asar.js release/win-unpacked/resources/app.asar
+          {
+            "### Microsoft Store package"
+            "- File: $($appx.Name), $($appx.Length) bytes (unsigned; Microsoft signs it after certification)"
+            "- Identity Name: $($id.Name)"
+            "- Publisher: $($id.Publisher)"
+            "- PublisherDisplayName: $($props.PublisherDisplayName)"
+            "- Version: $($id.Version)"
+            if (-not $env:MSSTORE_IDENTITY_NAME) { "- **Test identity values** (repository variables MSSTORE_* not set): not for the Store" }
+          } | Out-File -Append -Encoding utf8 $env:GITHUB_STEP_SUMMARY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: msstore-appx
+          path: release/SmartSetter-Chat-*.appx
+          compression-level: 0
+          retention-days: 30
+          if-no-files-found: error
+      - name: Test-sign a copy, install it with Add-AppxPackage, start it from the package
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $appx = Get-ChildItem release -Filter 'SmartSetter-Chat-*.appx' | Select-Object -First 1
+          New-Item -ItemType Directory -Force test-install, shots | Out-Null
+          $test = Join-Path (Resolve-Path test-install) $appx.Name
+          Copy-Item $appx.FullName $test
+          Add-Type -AssemblyName System.IO.Compression.FileSystem
+          $zip = [System.IO.Compression.ZipFile]::OpenRead($test)
+          $reader = New-Object System.IO.StreamReader($zip.GetEntry('AppxManifest.xml').Open())
+          [xml]$m = $reader.ReadToEnd(); $reader.Close(); $zip.Dispose()
+          $publisher = $m.Package.Identity.Publisher
+          $name = $m.Package.Identity.Name
+          # Throwaway certificate whose subject equals the manifest Publisher (required by Windows),
+          # trusted only on this runner. The Store package itself stays unsigned.
+          $cert = New-SelfSignedCertificate -Type Custom -Subject $publisher -KeyUsage DigitalSignature `
+            -FriendlyName 'SmartSetter Chat CI test signing' -CertStoreLocation 'Cert:\CurrentUser\My' `
+            -TextExtension @('2.5.29.37={text}1.3.6.1.5.5.7.3.3', '2.5.29.19={text}')
+          $pfx = Join-Path $env:RUNNER_TEMP 'ci-test.pfx'
+          $pw = ConvertTo-SecureString -String ([guid]::NewGuid().ToString()) -Force -AsPlainText
+          Export-PfxCertificate -Cert $cert -FilePath $pfx -Password $pw | Out-Null
+          $cer = Join-Path $env:RUNNER_TEMP 'ci-test.cer'
+          Export-Certificate -Cert $cert -FilePath $cer | Out-Null
+          Import-Certificate -FilePath $cer -CertStoreLocation 'Cert:\LocalMachine\TrustedPeople' | Out-Null
+          $signtool = Get-ChildItem 'C:\Program Files (x86)\Windows Kits\10\bin\*\x64\signtool.exe' | Sort-Object FullName -Descending | Select-Object -First 1
+          & $signtool.FullName sign /fd SHA256 /f $pfx /p ([System.Net.NetworkCredential]::new('', $pw).Password) $test
+          if ($LASTEXITCODE -ne 0) { throw 'signtool failed' }
+          Remove-Item $pfx
+          Add-AppxPackage -Path $test
+          $pkg = Get-AppxPackage -Name $name
+          if (-not $pkg) { throw 'package not installed' }
+          "installed: $($pkg.PackageFullName) at $($pkg.InstallLocation) (signature: $($pkg.SignatureKind))"
+          if (Test-Path (Join-Path $pkg.InstallLocation 'app\resources\app-update.yml')) { throw 'app-update.yml in the installed package' }
+          $appId = $m.Package.Applications.Application.Id
+          Start-Process "shell:AppsFolder\$($pkg.PackageFamilyName)!$appId"
+          Start-Sleep -Seconds 6
+          pwsh -NoProfile -File smartsetter/ci-shot.ps1 'shots\msstore-1-splash.png'
+          Start-Sleep -Seconds 25
+          pwsh -NoProfile -File smartsetter/ci-shot.ps1 'shots\msstore-2-login.png'
+          $procs = @(Get-Process -Name 'SmartSetter Chat' -ErrorAction SilentlyContinue)
+          if ($procs.Count -eq 0) { throw 'the app is not running' }
+          $paths = $procs | ForEach-Object { $_.Path } | Sort-Object -Unique
+          "running processes: $($procs.Count), from: $paths"
+          if (-not ($paths | Where-Object { $_ -like '*\WindowsApps\*' })) { throw 'the app is not running from the MSIX package' }
+          # Packaged apps write %APPDATA% into the package's private folder.
+          $logs = @(
+            (Join-Path $env:LOCALAPPDATA "Packages\$($pkg.PackageFamilyName)\LocalCache\Roaming\SmartSetter Chat\logs\main.log"),
+            (Join-Path $env:APPDATA 'SmartSetter Chat\logs\main.log')
+          ) | Where-Object { Test-Path $_ }
+          if (-not $logs) { throw 'main.log not found' }
+          $log = Get-Content $logs[0] -Raw
+          "log: $($logs[0])"
+          Get-Content $logs[0] -Tail 40
+          if ($log -notmatch 'Microsoft Store build: the Store updates this app, our own updater is off') { throw 'Store build flag not seen in main.log' }
+          if ($log -match 'update mode') { throw 'our updater started in the Store build' }
+          'OK: installed from the MSIX, running from WindowsApps, our updater is off'
+          {
+            "### Test install on the runner"
+            "- Add-AppxPackage OK (test-signed copy, signature kind $($pkg.SignatureKind)), running from WindowsApps"
+            "- main.log: Store build detected, our own updater did not start"
+          } | Out-File -Append -Encoding utf8 $env:GITHUB_STEP_SUMMARY
+      - name: Stop the app
+        if: always()
+        shell: pwsh
+        run: Get-Process -Name 'SmartSetter Chat' -ErrorAction SilentlyContinue | Stop-Process -Force
+      - name: Keep signed-in screenshots private (public repo)
+        if: always()
+        shell: bash
+        env:
+          SHOTS_KEY: ${{ secrets.SSCHAT_SHOTS_KEY }}
+        run: bash smartsetter/ci-private-shots.sh shots
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: screenshots-msstore
+          path: shots/
+          if-no-files-found: ignore

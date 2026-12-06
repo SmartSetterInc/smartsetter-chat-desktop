@@ -43,6 +43,7 @@ import {Logger} from 'common/log';
 import ServerManager from 'common/servers/serverManager';
 import {parseURL} from 'common/utils/url';
 import {ipcValidate} from 'common/Validator';
+import {isWindowsStoreBuild} from 'common/windowsStore';
 import AppVersionManager from 'main/AppVersionManager';
 import AutoLauncher from 'main/AutoLauncher';
 import {configPath, updatePaths} from 'main/constants';
@@ -421,6 +422,10 @@ async function initializeAfterAppReady() {
             });
         }
         updateSpellCheckerLocales();
+    }
+
+    if (isWindowsStoreBuild()) {
+        log.info('Microsoft Store build: the Store updates this app, our own updater is off');
     }
 
     // SmartSetter: the defaults used on the very first start have no autoCheckForUpdates (only the

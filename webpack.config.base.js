@@ -21,6 +21,10 @@ const codeDefinitions = {
     __SENTRY_DSN__: JSON.stringify(process.env.MM_DESKTOP_BUILD_SENTRYDSN || ''),
 };
 codeDefinitions['process.env.NODE_ENV'] = JSON.stringify(process.env.NODE_ENV);
+
+// SmartSetter: "true" only in the Microsoft Store build (.github/workflows/msstore.yml): our own
+// updater is off there because the Store updates the app (src/common/windowsStore.ts).
+codeDefinitions['process.env.SSCHAT_WINDOWS_STORE'] = JSON.stringify(process.env.SSCHAT_WINDOWS_STORE === 'true' ? 'true' : '');
 if (isTest) {
     codeDefinitions['process.resourcesPath'] = 'process.env.RESOURCES_PATH';
 }

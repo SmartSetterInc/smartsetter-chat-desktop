@@ -258,6 +258,26 @@ const config = {
         installerSidebar: 'smartsetter/installerSidebar.bmp',
         uninstallerSidebar: 'smartsetter/installerSidebar.bmp',
     },
+
+    // SmartSetter: Microsoft Store package (MSIX, built as .appx by electron-builder; the same format).
+    // Built by .github/workflows/msstore.yml with SSCHAT_WINDOWS_STORE=true. The package identity must
+    // match Partner Center (App management > App identity): the workflow passes it from the repository
+    // variables MSSTORE_IDENTITY_NAME, MSSTORE_PUBLISHER and MSSTORE_PUBLISHER_DISPLAY_NAME. The
+    // fallbacks below are test values only (they build an unsigned test package). Microsoft signs the
+    // package after Store certification, so it is uploaded unsigned. Logos/tiles: src/assets/appx
+    // (python3 smartsetter/make-icons.py appx). See docs/microsoft-store.md.
+    appx: {
+        applicationId: 'SmartSetterChat',
+        identityName: process.env.MSSTORE_IDENTITY_NAME || 'SmartSetterInc.SmartSetterChatTest',
+        publisher: process.env.MSSTORE_PUBLISHER || 'CN=SmartSetter Test Publisher',
+        publisherDisplayName: process.env.MSSTORE_PUBLISHER_DISPLAY_NAME || 'SmartSetter Inc (test build)',
+        displayName: 'SmartSetter Chat',
+        backgroundColor: 'transparent',
+        languages: ['en-US'],
+        showNameOnTiles: false,
+        customManifestPath: 'resources/windows/appx/AppxManifest.xml',
+        artifactName: 'SmartSetter-Chat-${version}-${arch}.appx',
+    },
     msi: {
         additionalWixArgs: ['-ext', 'WixUtilExtension'],
         upgradeCode: '{8523DAF0-699D-4CC7-9A65-C5E696A9DE6D}',
@@ -272,6 +292,12 @@ const config = {
         useWaylandFlags: true,
     },
 };
+
+// SmartSetter: the Microsoft Store build has no update feed (the Store updates the app), so no
+// app-update.yml goes into it.
+if (process.env.SSCHAT_WINDOWS_STORE === 'true') {
+    config.publish = null;
+}
 
 if (process.env.CI_MAC_ZIP_ONLY) {
     config.mac.target = ['zip'];

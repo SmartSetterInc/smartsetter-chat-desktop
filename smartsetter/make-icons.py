@@ -123,6 +123,7 @@ def main():
             with_dot(glyph(px, color), MENTION, ratio=0.4).save(os.path.join(lin, f'top_bar_{theme}_mention_16{suffix}.png'))
 
     dmg_background()
+    appx_assets()
 
     # NSIS installer sidebar (welcome and finish pages), 164 x 314 BMP
     side = Image.new('RGBA', (164, 314), AUBERGINE + (255,))
@@ -164,9 +165,56 @@ def dmg_background():
         bg.convert('RGB').save(os.path.join(ASSETS, 'osx', name))
 
 
+# Microsoft Store (MSIX/AppX) logos and tiles, in src/assets/appx/ (electron-builder's appx asset
+# folder: every file there goes into the package's assets\ folder, and the .scale-/.targetsize-
+# names make it build resources.pri so Windows picks the right size). Transparent background
+# (appx.backgroundColor is "transparent"), logo as a rounded square.
+APPX_SCALES = (100, 125, 150, 200, 400)
+
+
+def appx_tile(w, h, logo_ratio):
+    """Transparent w x h canvas with the rounded logo centred, logo height = logo_ratio * min(w, h)."""
+    canvas = Image.new('RGBA', (w, h), (0, 0, 0, 0))
+    side = max(1, int(round(min(w, h) * logo_ratio)))
+    canvas.alpha_composite(rounded(side, radius_ratio=0.2237 if side >= 64 else 0.18), ((w - side) // 2, (h - side) // 2))
+    return canvas
+
+
+def appx_assets():
+    out = os.path.join(ASSETS, 'appx')
+    os.makedirs(out, exist_ok=True)
+    for f in os.listdir(out):
+        if f.endswith('.png'):
+            os.remove(os.path.join(out, f))
+    # name -> (width, height at scale 100, logo ratio)
+    tiles = {
+        'StoreLogo': (50, 50, 1.0),
+        'Square44x44Logo': (44, 44, 1.0),
+        'SmallTile': (71, 71, 0.6),
+        'Square150x150Logo': (150, 150, 0.6),
+        'Wide310x150Logo': (310, 150, 0.6),
+        'LargeTile': (310, 310, 0.5),
+    }
+    count = 0
+    for name, (w, h, ratio) in tiles.items():
+        for scale in APPX_SCALES:
+            appx_tile(w * scale // 100, h * scale // 100, ratio).save(os.path.join(out, f'{name}.scale-{scale}.png'))
+            count += 1
+    # App list, taskbar and Alt+Tab icons (exact pixel sizes), plated and unplated.
+    for size in (16, 20, 24, 30, 32, 36, 40, 48, 60, 64, 72, 80, 96, 256):
+        icon = rounded(size, radius_ratio=0.18)
+        icon.save(os.path.join(out, f'Square44x44Logo.targetsize-{size}.png'))
+        icon.save(os.path.join(out, f'Square44x44Logo.targetsize-{size}_altform-unplated.png'))
+        icon.save(os.path.join(out, f'Square44x44Logo.targetsize-{size}_altform-lightunplated.png'))
+        count += 3
+    print(f'{count} appx assets written to {out}')
+
+
 if __name__ == '__main__':
     import sys
     if sys.argv[1:] == ['dmg']:
         dmg_background()  # only the DMG background
+    elif sys.argv[1:] == ['appx']:
+        appx_assets()  # only the Microsoft Store logos and tiles
     else:
         main()
