@@ -5,6 +5,8 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Download SmartSetter Chat</title>
 <link rel="icon" type="image/png" href="/branding/logo-128.png">
+<!-- Store state flag (review/live), shared with the landing page: smartsetter-chat repo landing/msstore.js -->
+<script src="/branding/landing/msstore.js"></script>
 <!-- Design: Stitch project "SmartSetter Chat desktop (#230)", screen "Download SmartSetter Chat". -->
 <style>
   :root {
@@ -89,6 +91,19 @@
   .updates .sums { margin-top: 14px; font-size: 12px; line-height: 1.7; word-break: break-all; }
   .updates .sums b { letter-spacing: .06em; text-transform: uppercase; font-size: 11px; }
   footer { text-align: center; color: var(--muted); font-size: 13px; padding: 40px 24px; }
+  /* #257 Microsoft Store badge (official artwork from developer.microsoft.com/store/badges), the recommended Windows option.
+     "In review" shows while /branding/landing/msstore.js says 'review'. */
+  .rec { font-size: 12px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); margin-bottom: -8px; }
+  .msbadge { position: relative; display: inline-block; align-self: flex-start; line-height: 0; border-radius: 6px; }
+  .msbadge img { display: block; width: 142px; height: auto; }
+  .review-pill { display: none; position: absolute; top: -11px; right: -14px; background: var(--brand); color: #fff; font: 700 11px/1 "Open Sans", sans-serif;
+                 font-style: normal; border-radius: 999px; padding: 5px 10px; }
+  html[data-msstore=review] .review-pill { display: block; }
+  .ms-note { margin: -6px 0 0; font-size: 13px; color: var(--muted); }
+  .ms-review { display: none; }
+  html[data-msstore=review] .ms-review { display: inline; }
+  .or-label { display: flex; align-items: center; gap: 12px; font-size: 12px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); }
+  .or-label::before, .or-label::after { content: ""; flex: 1; border-top: 1px solid var(--line); }
 </style>
 </head>
 <body>
@@ -110,12 +125,16 @@
         <div class="tile"><svg width="22" height="22" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M3 5.5 10.5 4.4v7.1H3zM11.5 4.3 21 3v8.5h-9.5zM3 12.5h7.5v7.1L3 18.5zM11.5 12.5H21V21l-9.5-1.3z"/></svg></div>
         <div><h2>Windows</h2><p>Windows 10 and 11, 64-bit &middot; {{WIN_SIZE}}</p></div>
       </div>
+      <div class="rec">Recommended</div>
+      <a class="msbadge" id="ms-store" href="https://apps.microsoft.com/detail/9P7NHVWBRTDD"><img src="/branding/landing/img/ms-store-badge.png" width="864" height="312" alt="Get it from Microsoft"><em class="review-pill">In review</em></a>
+      <p class="ms-note">Signed by Microsoft. Installs and updates through the Microsoft Store.<span class="ms-review"> The listing is in review and available soon.</span></p>
+      <div class="or-label">Or download the installer</div>
       <div class="easy">
-        <div class="row"><b>Easiest: one line in PowerShell</b><span class="pill">No warning</span></div>
+        <div class="row"><b>One line in PowerShell</b><span class="pill">No warning</span></div>
         <pre class="code">irm https://chat.smartsetter.io/downloads/install-windows.ps1 | iex<button class="copy" type="button">Copy</button></pre>
         <p>Start menu &gt; type PowerShell &gt; paste &gt; Enter. Installs for your user (no admin) and opens the app.</p>
       </div>
-      <a class="btn" href="{{WIN_FILE}}"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><path d="M12 4v11m0 0-4.5-4.5M12 15l4.5-4.5M5 20h14"/></svg>Download for Windows (.exe)</a>
+      <a class="btn alt" href="{{WIN_FILE}}"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><path d="M12 4v11m0 0-4.5-4.5M12 15l4.5-4.5M5 20h14"/></svg>Download for Windows (.exe)</a>
       <div class="steps">
         <b class="t">If you download the installer: Windows warns once</b>
         <ol>
@@ -175,8 +194,7 @@
 </main>
 
 <footer>SmartSetter Chat is built on <a href="https://github.com/mattermost/desktop">Mattermost Desktop</a> (open source, Apache-2.0).
-  Mattermost is a trademark of Mattermost, Inc. &middot; <a href="/">Back to chat.smartsetter.io</a><br>
-  <a href="https://github.com/SmartSetterInc/smartsetter-chat-desktop#code-signing-policy">Code signing policy</a>: Windows builds use free code signing provided by SignPath.io, certificate by SignPath Foundation (from the first signed release; source: <a href="https://github.com/SmartSetterInc/smartsetter-chat-desktop">GitHub</a>).</footer>
+  Mattermost is a trademark of Mattermost, Inc. &middot; <a href="/">Back to chat.smartsetter.io</a></footer>
 
 <script>
   function flash(btn) { var t = btn.textContent; btn.textContent = 'Copied'; btn.classList.add('done'); setTimeout(function () { btn.textContent = t; btn.classList.remove('done'); }, 1500); }
