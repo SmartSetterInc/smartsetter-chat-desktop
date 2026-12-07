@@ -14,11 +14,11 @@ ASSETS = os.path.join(ROOT, 'src', 'assets')
 OUT = os.path.join(ROOT, 'smartsetter')
 LOGO = Image.open(os.path.join(OUT, 'logo512.png')).convert('RGBA')
 
-AUBERGINE = (74, 21, 75)       # sidebar #4a154b
-AUBERGINE_DARK = (53, 13, 54)  # team bar #350d36
-BUTTON = (97, 31, 105)         # buttons #611f69
-MENTION = (205, 37, 83)        # mentions #cd2553
-UNREAD = (244, 114, 200)       # active border #f472c8
+AUBERGINE = (20, 19, 46)       # sidebar #14132e (Dec 2026 theme)
+AUBERGINE_DARK = (14, 13, 34)  # team bar #0e0d22
+BUTTON = (91, 13, 246)         # buttons #5b0df6
+MENTION = (229, 72, 77)        # mention dot red #e5484d (visible on the violet icon)
+UNREAD = (252, 46, 208)        # new-message pink #fc2ed0
 FONT_BOLD = '/usr/share/fonts/truetype/noto/NotoSans-Bold.ttf'
 FONT = '/usr/share/fonts/truetype/noto/NotoSans-Regular.ttf'
 
