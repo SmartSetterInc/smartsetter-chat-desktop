@@ -102,7 +102,7 @@ In the app: **Start your submission**. Fill each section:
   screen sharing / Desktop notifications / Sign in with Google / ERP alerts in chat
 - Screenshots (Desktop, at least 1366 x 768 PNG; 1 to 10): use the files in
   `docs/microsoft-store/` (from the landing page demo team, made-up people and messages, safe to
-  publish): `store-1-app.png`, `store-2-channels.png`, plus `store-3-login.png`, the login screen of
+  publish): `store-1-app.png`, `store-2-thread.png`, plus `store-3-login.png`, the login screen of
   the MSIX build running on the CI runner (1920 x 1080, from the screenshots-msstore artifact). Do
   NOT use the signed-in CI screenshots: they show real staff names (that is why the workflow
   encrypts them).
