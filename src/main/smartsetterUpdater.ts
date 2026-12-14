@@ -25,7 +25,7 @@ import {Readable} from 'stream';
 import {pipeline} from 'stream/promises';
 import {promisify} from 'util';
 
-import {app, ipcMain, net, Notification} from 'electron';
+import {app, ipcMain, net, Notification, webContents} from 'electron';
 import {autoUpdater} from 'electron-updater';
 import semver from 'semver';
 
@@ -67,6 +67,10 @@ export class SmartSetterUpdater {
     private notifiedVersion?: string;
 
     start = () => {
+        // The orange "update ready" bar in the chat window (preload externalAPI.ts) asks for the state
+        // and restarts through these.
+        ipcMain.handle('smartsetter-update-state', () => this.readyVersion ?? null);
+        ipcMain.on('smartsetter-restart-to-update', () => this.restartNow());
         if (!Config.canUpgrade) {
             log.info('updates are disabled');
             return;
@@ -152,6 +156,11 @@ export class SmartSetterUpdater {
         this.readyVersion = version;
         log.info('update ready', {version});
         ipcMain.emit(UPDATE_SHORTCUT_MENU);
+        for (const wc of webContents.getAllWebContents()) {
+            if (!wc.isDestroyed()) {
+                wc.send('smartsetter-update-ready', version);
+            }
+        }
         if (process.env.SSCHAT_UPDATE_TEST_RESTART === '1') {
             log.info('test switch SSCHAT_UPDATE_TEST_RESTART: restarting now');
             setTimeout(this.restartNow, 1000);

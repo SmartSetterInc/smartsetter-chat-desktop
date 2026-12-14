@@ -373,3 +373,77 @@ if (document.readyState === 'loading') {
 } else {
     smartSetterFrame();
 }
+
+/****************************************************************************
+ * SmartSetter: orange "update ready" bar at the very top of the chat window, above the green
+ * announcement banner, with a Restart button. It sits in the web app's empty
+ * `classification-banner` grid row so it never overlaps the other bars, and counts as an
+ * announcement bar so the layout makes room for it.
+ ****************************************************************************
+ */
+let ssUpdateVersion: string | null = null;
+function smartSetterUpdateBar() {
+    if (window.top !== window || window.location.pathname.includes('/plugins/')) {
+        return;
+    }
+    if (!document.getElementById('ss-update-bar-style')) {
+        const style = document.createElement('style');
+        style.id = 'ss-update-bar-style';
+        style.textContent = `
+#root > .announcement-bar.ss-update-bar { grid-area: classification-banner !important; background: #ea580c !important; color: #fff !important;
+  display: flex !important; align-items: center; justify-content: center; gap: 14px; height: 40px; min-height: 40px; font: 600 14px/20px Inter, "Open Sans", -apple-system, "Segoe UI", sans-serif; }
+#root > .ss-update-bar .ss-update-text { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#root > .ss-update-bar .ss-update-btn { -webkit-app-region: no-drag; border: 0; border-radius: 6px; padding: 5px 12px; background: #fff; color: #c2410c;
+  font: 700 13px/18px Inter, "Open Sans", -apple-system, "Segoe UI", sans-serif; cursor: pointer; }
+#root > .ss-update-bar .ss-update-btn:hover { background: #fff7ed; }
+#root > .ss-update-bar .ss-update-btn:disabled { opacity: .7; cursor: default; }
+`;
+        document.head.appendChild(style);
+    }
+    const root = document.getElementById('root');
+    const bar = document.getElementById('ss-update-bar');
+    if (!ssUpdateVersion || !root || !document.getElementById('global-header')) {
+        bar?.remove();
+        return;
+    }
+    if (bar && bar.parentElement === root) {
+        return;
+    }
+    bar?.remove();
+    const el = document.createElement('div');
+    el.id = 'ss-update-bar';
+    el.className = 'announcement-bar ss-update-bar';
+    const text = document.createElement('span');
+    text.className = 'ss-update-text';
+    text.textContent = `SmartSetter Chat ${ssUpdateVersion} is ready.`;
+    const btn = document.createElement('button');
+    btn.className = 'ss-update-btn ss-nodrag';
+    btn.textContent = 'Restart to update';
+    btn.addEventListener('click', () => {
+        btn.disabled = true;
+        btn.textContent = 'Restarting...';
+        ipcRenderer.send('smartsetter-restart-to-update');
+    });
+    el.append(text, btn);
+    root.prepend(el);
+    const n = document.querySelectorAll('#root > .announcement-bar').length;
+    document.documentElement.style.setProperty('--announcement-bar-count', String(n));
+    document.body.classList.add('announcement-bar--fixed');
+}
+function smartSetterUpdateBarStart() {
+    ipcRenderer.invoke('smartsetter-update-state').then((v) => {
+        ssUpdateVersion = v || null;
+        smartSetterUpdateBar();
+    }).catch(() => undefined);
+    ipcRenderer.on('smartsetter-update-ready', (_event, v) => {
+        ssUpdateVersion = v || null;
+        smartSetterUpdateBar();
+    });
+    // #root and the header are re-rendered on navigation: put the bar back when needed.
+    setInterval(smartSetterUpdateBar, 2000);
+}
+if (document.readyState === 'loading') {
+    window.addEventListener('DOMContentLoaded', smartSetterUpdateBarStart);
+} else {
+    smartSetterUpdateBarStart();
+}
