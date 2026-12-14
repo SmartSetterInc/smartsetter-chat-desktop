@@ -37,27 +37,90 @@ body {
     }
 }
 
-// SmartSetter: branded splash, the logo inside a white spinner on aubergine.
+// SmartSetter: splash design A (Dec 2026). Navy, the app icon with a soft breathing glow, the
+// wordmark and a thin progress line. The stock hexagon background is gone, and the stock animation
+// is kept mounted but invisible because its animation events end the loading state.
 .LoadingScreen {
-    background: #4a154b;
-
-    .LoadingScreen__background {
-        display: none;
-    }
+    background: radial-gradient(700px 420px at 50% 42%, rgba(91, 13, 246, 0.28), transparent 70%), #14132e;
 
     .LoadingAnimation {
-        --colour: #ffffff;
-    }
-
-    &::after {
-        content: 'SmartSetter Chat';
         position: absolute;
-        top: calc(50% + 68px);
-        left: 0;
-        right: 0;
-        text-align: center;
-        color: #ffffff;
-        font: 600 20px 'Open Sans', -apple-system, 'Segoe UI', sans-serif;
-        letter-spacing: -0.01em;
+        visibility: hidden;
+        background: none;
     }
+}
+
+.LoadingScreen__ss {
+    position: relative;
+    z-index: 1;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+}
+
+.LoadingScreen__ss-mark {
+    position: relative;
+    width: 96px;
+    height: 96px;
+    animation: LoadingScreen__ss-lift 2.4s ease-in-out infinite;
+}
+
+.LoadingScreen__ss-glow {
+    position: absolute;
+    inset: -14px;
+    border-radius: 34px;
+    background: linear-gradient(135deg, #fc2ed0, #5b0df6);
+    filter: blur(22px);
+    opacity: 0.55;
+    animation: LoadingScreen__ss-breathe 2.4s ease-in-out infinite;
+}
+
+.LoadingScreen__ss-icon {
+    position: relative;
+    width: 96px;
+    height: 96px;
+    border-radius: 24px;
+    background: url('../../../assets/smartsetter-splash-icon.png') center / cover no-repeat;
+}
+
+.LoadingScreen__ss-word {
+    width: 230px;
+    height: 30px;
+    margin-top: 30px;
+    background: url('../../../assets/smartsetter-lockup-on-dark.svg') center / contain no-repeat;
+}
+
+.LoadingScreen__ss-bar {
+    margin-top: 26px;
+    width: 160px;
+    height: 3px;
+    border-radius: 3px;
+    background: rgba(255, 255, 255, 0.12);
+    overflow: hidden;
+
+    i {
+        display: block;
+        width: 40%;
+        height: 100%;
+        border-radius: 3px;
+        background: linear-gradient(90deg, #fc2ed0, #5b0df6);
+        animation: LoadingScreen__ss-slide 1.3s ease-in-out infinite;
+    }
+}
+
+@keyframes LoadingScreen__ss-breathe {
+    50% { opacity: 0.85; transform: scale(1.06); }
+}
+
+@keyframes LoadingScreen__ss-lift {
+    50% { transform: translateY(-3px); }
+}
+
+@keyframes LoadingScreen__ss-slide {
+    0% { transform: translateX(-110%); }
+    100% { transform: translateX(260%); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .LoadingScreen__ss-mark, .LoadingScreen__ss-glow, .LoadingScreen__ss-bar i { animation: none; }
 }

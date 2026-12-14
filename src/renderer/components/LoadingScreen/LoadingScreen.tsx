@@ -4,7 +4,6 @@
 import classNames from 'classnames';
 import React from 'react';
 
-import BackgroundImage from 'renderer/components/Images/background';
 import LoadingAnimation from 'renderer/components/LoadingAnimation';
 
 import useTransitionEnd from '../../hooks/useTransitionEnd';
@@ -64,7 +63,16 @@ function LoadingScreen({loading = false, onFadeOutComplete = () => null}: Props)
                 'LoadingScreen--loaded': loadingIsComplete && loadAnimationIsComplete,
             })}
         >
-            <BackgroundImage/>
+            {/* SmartSetter splash (design A, Dec 2026): navy, glowing app icon, wordmark, progress line.
+                The stock LoadingAnimation stays mounted but hidden: its animation events end the loading state. */}
+            <div className='LoadingScreen__ss'>
+                <div className='LoadingScreen__ss-mark'>
+                    <div className='LoadingScreen__ss-glow'/>
+                    <div className='LoadingScreen__ss-icon'/>
+                </div>
+                <div className='LoadingScreen__ss-word'/>
+                <div className='LoadingScreen__ss-bar'><i/></div>
+            </div>
             <LoadingAnimation
                 loading={loading}
                 onLoadAnimationComplete={handleLoadAnimationComplete}
