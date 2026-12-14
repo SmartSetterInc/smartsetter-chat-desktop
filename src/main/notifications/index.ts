@@ -23,6 +23,7 @@ import getWindowsDoNotDisturb from './dnd-windows';
 import {DownloadNotification} from './Download';
 import {Mention} from './Mention';
 import {NewVersionNotification, UpgradeNotification} from './Upgrade';
+import {isMacAdHocBuild} from 'main/smartsetterMacSigning';
 
 const log = new Logger('Notifications');
 
@@ -296,7 +297,9 @@ export async function getDoNotDisturb() {
     }
 
     // We have to turn this off for dev mode because the Electron binary doesn't have the focus center API entitlement
-    if (process.platform === 'darwin' && !isDev) {
+    // SmartSetter: ad-hoc signed builds never ask for Focus status (the permission prompt came back on
+    // every new build); macOS still silences notifications during Focus by itself.
+    if (process.platform === 'darwin' && !isDev && !isMacAdHocBuild()) {
         try {
             const dnd = await getDarwinDoNotDisturb();
             return dnd;

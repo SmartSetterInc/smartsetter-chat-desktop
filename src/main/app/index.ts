@@ -4,6 +4,10 @@
 /* istanbul ignore file */
 
 import {initialize} from './initialize';
+import {applyMacKeychainMode} from 'main/smartsetterMacSigning';
+
+// SmartSetter: no Keychain password prompt on ad-hoc signed Mac builds (see smartsetterMacSigning.ts).
+applyMacKeychainMode();
 
 // TODO: Singletons, we need DI :D
 import('app/mainWindow/serverDropdownView');
