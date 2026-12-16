@@ -37,10 +37,12 @@ D-U-N-S 204336119, $99 per year). The same membership covers the iOS app.
 
 Each run sends 4 notarization requests (2 apps, 2 dmgs). They usually take 2 to 15 minutes each.
 
-## Karim's checklist (after Apple approves the membership)
+## Apple account checklist (Adam, SmartSetter Inc's existing Apple Developer account)
 
-Do these on a Mac, signed in to developer.apple.com as the Account Holder (only the Account Holder can
-create Developer ID certificates).
+The company account already exists (Adam Alexander has it), so there is no enrollment. Do these on a Mac,
+signed in to developer.apple.com. Only the **Account Holder** can create Developer ID certificates (Admins
+only get cloud-managed ones, which can't be exported for CI) and only the Account Holder can request App
+Store Connect API access the first time; an Admin can do the rest.
 
 ### 1. Team ID
 
@@ -121,7 +123,7 @@ For the iOS app, the three `APPLE_API_*` values can also be added as organizatio
 (github.com/organizations/SmartSetterInc -> Settings -> Secrets and variables -> Actions) shared with
 both repositories, so the key is stored once.
 
-### 5. Tell Hermes "Apple secrets are in"
+### 5. Tell Kai "Apple secrets are in"
 
 Send only that (and, if you like, the Team ID, Key ID and Issuer ID, which are not secret). Hermes then
 bumps the version (for example 6.4.2; installed apps only update to a higher version), runs the build,
@@ -156,15 +158,12 @@ removes the flag, `0` never does. Once signed builds ship, the downloads page ca
 users about Privacy & Security -> Open Anyway (the `.dmg` will open with only macOS's normal "downloaded
 from the Internet" question).
 
-## Mac App Store: not worth it now
+## Mac App Store: optional, separate build
 
-Not needed for warning-free installs; Developer ID + notarization already gives that. The App Store
-would need: the App Sandbox (our own updater can't replace the app, so updates would come only from the
-Store; spawning helper scripts and some file access are limited), an "Apple Distribution" certificate
-and provisioning profile, a separate `mas` build (upstream's config is still in `electron-builder.ts`)
-and App Review for every release, which slows down fixes. The gain is discovery and managed deployment
-through Apple Business Manager, which we don't need for staff installs. Revisit only if customers ask
-for it.
+Not needed for warning-free installs; Developer ID + notarization already gives that. A sandboxed
+Mac App Store build now exists as a separate workflow (`mas.yml`, dry run in CI without Apple secrets);
+it needs extra certificates, a provisioning profile and App Review for every release, and updates only
+through the Store. Details, secrets and Apple steps: docs/mac-app-store.md.
 
 ## Optional later: communication notifications
 
