@@ -111,9 +111,9 @@ jobs:
             /usr/bin/openssl pkcs12 -export -inkey "$D/$1.key" -in "$D/$1.pem" -name "$2" -out "$D/$1.p12" -passout pass:dryrun
             rm -f "$D/$1.key"
           }
-          mk app "3rd Party Mac Developer Application: SmartSetter CI Test (SSCITEST01)" codeSigning
+          mk app "3rd Party Mac Developer Application: SS CI (SSCITEST01)" codeSigning
           # 1.2.840.113635.100.4.13 = Apple package signing
-          mk inst "3rd Party Mac Developer Installer: SmartSetter CI Test (SSCITEST01)" "codeSigning,1.2.840.113635.100.4.13"
+          mk inst "3rd Party Mac Developer Installer: SS CI (SSCITEST01)" "codeSigning,1.2.840.113635.100.4.13"
           echo "MAS_CERTS_P12_FILE=$D/app.p12" >> "$GITHUB_ENV"
           echo "MAS_CERTS_P12_EXTRA_FILE=$D/inst.p12" >> "$GITHUB_ENV"
       - name: Build keychain
