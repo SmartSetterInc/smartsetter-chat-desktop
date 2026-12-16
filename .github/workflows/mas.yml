@@ -143,9 +143,24 @@ jobs:
         run: |
           set -euo pipefail
           npm run build-prod-mas
+          set +e
           npx electron-builder --mac mas --universal --publish=never \
             -c.mas.bundleVersion=$((1000 + ${{ github.run_number }})) 2>&1 | tee eb.log
-          ls -la release release/mas-universal
+          rc=${PIPESTATUS[0]}
+          set -e
+          ls -la release release/mas-universal || true
+          if [ "$rc" != 0 ]; then
+            # Dry run only: productbuild refuses a self-signed "installer" identity (it wants one issued by
+            # Apple). The app itself is signed by then; build the .pkg unsigned to prove the packaging.
+            if [ "${{ steps.mode.outputs.signed }}" != "true" ] && grep -q "productbuild" eb.log && [ -d "release/mas-universal/SmartSetter Chat.app" ]; then
+              echo "::warning::dry run: productbuild would not sign with the self-signed installer certificate; building the .pkg unsigned"
+              V=$(node -p "require('./package.json').version")
+              productbuild --component "release/mas-universal/SmartSetter Chat.app" /Applications "release/SmartSetter-Chat-$V-mas-universal.pkg"
+            else
+              exit "$rc"
+            fi
+          fi
+          mv release/mas-universal/*.pkg release/ 2>/dev/null || true
           test -f release/SmartSetter-Chat-*-mas-universal.pkg
       - name: Check the app (sandbox entitlements, signature, no updater feed) and the .pkg
         run: |
@@ -171,7 +186,11 @@ jobs:
           fi
           PKG=$(ls release/SmartSetter-Chat-*-mas-universal.pkg)
           pkgutil --check-signature "$PKG" || true
-          pkgutil --check-signature "$PKG" | grep -q "3rd Party Mac Developer Installer" || { echo "::error::pkg is not signed with the installer identity"; exit 1; }
+          if [ "${{ steps.mode.outputs.signed }}" = "true" ]; then
+            pkgutil --check-signature "$PKG" | grep -q "3rd Party Mac Developer Installer" || { echo "::error::pkg is not signed with the installer identity"; exit 1; }
+          fi
+          rm -rf "$RUNNER_TEMP/pkgx"; pkgutil --expand "$PKG" "$RUNNER_TEMP/pkgx"
+          grep -q "io.smartsetter.chat.desktop" "$RUNNER_TEMP/pkgx/Distribution" && echo "pkg Distribution installs io.smartsetter.chat.desktop into /Applications"
           echo "- app: sandboxed, $(lipo -archs "$APP/Contents/MacOS/SmartSetter Chat"), $(basename "$PKG") $(stat -f%z "$PKG") bytes" >> "$GITHUB_STEP_SUMMARY"
       - name: Dry run - launch a sandboxed copy (ad-hoc, launch-test entitlements) and reach chat.smartsetter.io
         if: steps.mode.outputs.signed != 'true'
