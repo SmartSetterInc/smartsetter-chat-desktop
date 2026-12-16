@@ -24,6 +24,14 @@ export function isMacAdHocBuild(): boolean {
     if (adHoc !== undefined) {
         return adHoc;
     }
+
+    // Mac App Store builds are always signed by Apple (our team): keep the Keychain and Focus check.
+    // eslint-disable-next-line @typescript-eslint/ban-ts-comment
+    // @ts-ignore
+    if (__IS_MAC_APP_STORE__) {
+        adHoc = false;
+        return adHoc;
+    }
     try {
         // .../SmartSetter Chat.app/Contents/MacOS/SmartSetter Chat -> .../SmartSetter Chat.app
         const bundle = path.resolve(path.dirname(app.getPath('exe')), '..', '..');

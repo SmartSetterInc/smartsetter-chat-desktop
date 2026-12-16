@@ -1,0 +1,253 @@
+name: Mac App Store package
+
+# Builds the Mac App Store (sandboxed, "mas") version of SmartSetter Chat as a universal .pkg.
+# The normal Developer ID .dmg/.zip builds (build.yml), the downloads page, the one-line installer and
+# our own updater are NOT affected: this is a separate build with IS_MAC_APP_STORE=true (updater off,
+# the App Store updates the app). See docs/mac-app-store.md.
+#
+# Modes (picked from the secrets, never from the input alone):
+# - signed: all of MAS_CERTS_P12_BASE64, MAS_CERTS_PASSWORD, MAS_PROVISION_PROFILE_BASE64 and
+#   APPLE_TEAM_ID exist. Signs with "Apple Distribution" + "Mac Installer Distribution", embeds the
+#   Mac App Store provisioning profile, checks the .pkg, and uploads it to App Store Connect when
+#   "upload" is ticked (needs APPLE_API_KEY_P8_BASE64, APPLE_API_KEY_ID, APPLE_API_ISSUER_ID too).
+# - dry run (no MAS secrets): same build and the same electron-builder signing + .pkg path with
+#   throwaway self-signed certificates (team SSCITEST01), then launches a sandboxed copy of the app
+#   and checks it reaches chat.smartsetter.io. Nothing is uploaded.
+# Some but not all MAS secrets set = error (never a half-signed build by surprise).
+on:
+  workflow_dispatch:
+    inputs:
+      upload:
+        description: "Upload the signed .pkg to App Store Connect (only with the MAS secrets and the API key)"
+        type: boolean
+        default: false
+
+concurrency:
+  group: mas-${{ github.ref }}
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+env:
+  TERM: xterm
+
+jobs:
+  build-mas:
+    runs-on: macos-latest
+    timeout-minutes: 90
+    env:
+      MACOS_NOTIFICATION_STATE_NO_SDK_CHECK: true
+      CSC_IDENTITY_AUTO_DISCOVERY: false
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: ".nvmrc"
+          cache: npm
+          cache-dependency-path: package-lock.json
+      - name: Mode (signed when all Mac App Store secrets exist, else dry run)
+        id: mode
+        env:
+          MAS_CERTS_P12_BASE64: ${{ secrets.MAS_CERTS_P12_BASE64 }}
+          MAS_CERTS_PASSWORD: ${{ secrets.MAS_CERTS_PASSWORD }}
+          MAS_PROVISION_PROFILE_BASE64: ${{ secrets.MAS_PROVISION_PROFILE_BASE64 }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+          APPLE_API_KEY_P8_BASE64: ${{ secrets.APPLE_API_KEY_P8_BASE64 }}
+          APPLE_API_KEY_ID: ${{ secrets.APPLE_API_KEY_ID }}
+          APPLE_API_ISSUER_ID: ${{ secrets.APPLE_API_ISSUER_ID }}
+        run: |
+          set -euo pipefail
+          have=""; missing=""
+          for v in MAS_CERTS_P12_BASE64 MAS_CERTS_PASSWORD MAS_PROVISION_PROFILE_BASE64; do
+            if [ -n "${!v}" ]; then have="$have $v"; else missing="$missing $v"; fi
+          done
+          if [ -z "$missing" ]; then
+            [ -n "$APPLE_TEAM_ID" ] || { echo "::error::MAS secrets set but APPLE_TEAM_ID is missing"; exit 1; }
+            echo "signed=true" >> "$GITHUB_OUTPUT"
+            echo "team=$APPLE_TEAM_ID" >> "$GITHUB_OUTPUT"
+            api=false; [ -n "$APPLE_API_KEY_P8_BASE64" ] && [ -n "$APPLE_API_KEY_ID" ] && [ -n "$APPLE_API_ISSUER_ID" ] && api=true
+            echo "api=$api" >> "$GITHUB_OUTPUT"
+            echo "### Mac App Store: signed build (upload: ${{ inputs.upload }}, API key: $api)" >> "$GITHUB_STEP_SUMMARY"
+          elif [ -z "$have" ]; then
+            echo "signed=false" >> "$GITHUB_OUTPUT"
+            echo "team=SSCITEST01" >> "$GITHUB_OUTPUT"
+            echo "api=false" >> "$GITHUB_OUTPUT"
+            echo "### Mac App Store: dry run (no MAS secrets; self-signed test certificates, nothing uploaded)" >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "::error::Some Mac App Store secrets are set but not all. Missing:$missing (docs/mac-app-store.md)"
+            exit 1
+          fi
+      - name: Install dependencies
+        env:
+          PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD: 1
+        run: npm ci
+      - name: Type check (Mac App Store switches)
+        run: npm run check-types
+      - name: Entitlements for the team
+        run: bash smartsetter/mas/render-entitlements.sh "${{ steps.mode.outputs.team }}"
+      - name: Dry run - throwaway self-signed "3rd Party Mac Developer Application/Installer" certificates
+        if: steps.mode.outputs.signed != 'true'
+        run: |
+          set -euo pipefail
+          D="$RUNNER_TEMP/mas-dryrun"; mkdir -p "$D"
+          mk() { # $1 file name, $2 CN, $3 extendedKeyUsage
+            cat > "$D/$1.cnf" <<EOF
+          [req]
+          distinguished_name = dn
+          prompt = no
+          x509_extensions = ext
+          [dn]
+          CN = $2
+          OU = SSCITEST01
+          O = SmartSetter CI Test
+          [ext]
+          basicConstraints = critical,CA:false
+          keyUsage = critical,digitalSignature
+          extendedKeyUsage = critical,$3
+          EOF
+            sed -i '' 's/^ *//' "$D/$1.cnf"
+            /usr/bin/openssl req -x509 -newkey rsa:2048 -nodes -days 2 -config "$D/$1.cnf" -keyout "$D/$1.key" -out "$D/$1.pem"
+            /usr/bin/openssl pkcs12 -export -inkey "$D/$1.key" -in "$D/$1.pem" -name "$2" -out "$D/$1.p12" -passout pass:dryrun
+            rm -f "$D/$1.key"
+          }
+          mk app "3rd Party Mac Developer Application: SmartSetter CI Test (SSCITEST01)" codeSigning
+          # 1.2.840.113635.100.4.13 = Apple package signing
+          mk inst "3rd Party Mac Developer Installer: SmartSetter CI Test (SSCITEST01)" "codeSigning,1.2.840.113635.100.4.13"
+          echo "MAS_CERTS_P12_FILE=$D/app.p12" >> "$GITHUB_ENV"
+          echo "MAS_CERTS_P12_EXTRA_FILE=$D/inst.p12" >> "$GITHUB_ENV"
+      - name: Build keychain
+        env:
+          MAS_CERTS_P12_BASE64: ${{ secrets.MAS_CERTS_P12_BASE64 }}
+          MAS_CERTS_PASSWORD: ${{ steps.mode.outputs.signed == 'true' && secrets.MAS_CERTS_PASSWORD || 'dryrun' }}
+          EXPECT_TEAM_ID: ${{ steps.mode.outputs.team }}
+          TRUST_SELF_SIGNED: ${{ steps.mode.outputs.signed == 'true' && '0' || '1' }}
+        run: bash smartsetter/mas/keychain.sh import
+      - name: Provisioning profile (signed mode)
+        if: steps.mode.outputs.signed == 'true'
+        env:
+          MAS_PROVISION_PROFILE_BASE64: ${{ secrets.MAS_PROVISION_PROFILE_BASE64 }}
+        run: |
+          set -euo pipefail
+          P="$RUNNER_TEMP/mas.provisionprofile"
+          printf '%s' "$MAS_PROVISION_PROFILE_BASE64" | tr -d ' \r\n' | base64 --decode > "$P"
+          security cms -D -i "$P" > "$RUNNER_TEMP/profile.plist"
+          APPID=$(/usr/libexec/PlistBuddy -c 'Print :Entitlements:com.apple.application-identifier' "$RUNNER_TEMP/profile.plist")
+          echo "profile app id: $APPID, expires $(/usr/libexec/PlistBuddy -c 'Print :ExpirationDate' "$RUNNER_TEMP/profile.plist")"
+          [ "$APPID" = "${{ steps.mode.outputs.team }}.io.smartsetter.chat.desktop" ] || { echo "::error::profile is not for io.smartsetter.chat.desktop of our team"; exit 1; }
+          rm -f "$RUNNER_TEMP/profile.plist"
+          echo "SSCHAT_MAS_PROFILE=$P" >> "$GITHUB_ENV"
+      - name: Build the sandboxed app and the .pkg (universal)
+        env:
+          SSCHAT_MAS_IDENTITY: ${{ steps.mode.outputs.team }}
+        run: |
+          set -euo pipefail
+          npm run build-prod-mas
+          npx electron-builder --mac mas --universal --publish=never \
+            -c.mas.bundleVersion=$((1000 + ${{ github.run_number }})) 2>&1 | tee eb.log
+          ls -la release release/mas-universal
+          test -f release/SmartSetter-Chat-*-mas-universal.pkg
+      - name: Check the app (sandbox entitlements, signature, no updater feed) and the .pkg
+        run: |
+          set -euo pipefail
+          APP="release/mas-universal/SmartSetter Chat.app"
+          TEAM="${{ steps.mode.outputs.team }}"
+          codesign --verify --deep --strict --verbose=2 "$APP"
+          codesign -dv --verbose=2 "$APP" 2>&1 | grep -E "^(Authority|TeamIdentifier|Identifier)=" | head -n 5
+          codesign -d --entitlements - --xml "$APP" > ent.xml 2>/dev/null
+          for k in com.apple.security.app-sandbox com.apple.security.network.client com.apple.security.device.microphone com.apple.security.device.camera "$TEAM.io.smartsetter.chat.desktop"; do
+            grep -q "$k" ent.xml || { echo "::error::entitlement missing: $k"; exit 1; }
+          done
+          if grep -q usernotifications.communication ent.xml; then echo "::error::restricted communication entitlement present"; exit 1; fi
+          # every helper is sandboxed too (App Store requirement)
+          find "$APP/Contents/Frameworks" -name "*.app" -maxdepth 1 | while read -r H; do
+            codesign -d --entitlements - --xml "$H" 2>/dev/null | grep -q com.apple.security.app-sandbox || { echo "::error::helper not sandboxed: $H"; exit 1; }
+          done
+          /usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' -c 'Print :CFBundleShortVersionString' -c 'Print :CFBundleVersion' -c 'Print :LSApplicationCategoryType' "$APP/Contents/Info.plist"
+          lipo -archs "$APP/Contents/MacOS/SmartSetter Chat"
+          if [ -f "$APP/Contents/Resources/app-update.yml" ]; then echo "(app-update.yml present but unused: canUpgrade is off in the MAS build)"; fi
+          if [ "${{ steps.mode.outputs.signed }}" = "true" ]; then
+            test -f "$APP/Contents/embedded.provisionprofile" || { echo "::error::no embedded provisioning profile"; exit 1; }
+          fi
+          PKG=$(ls release/SmartSetter-Chat-*-mas-universal.pkg)
+          pkgutil --check-signature "$PKG" || true
+          pkgutil --check-signature "$PKG" | grep -q "3rd Party Mac Developer Installer" || { echo "::error::pkg is not signed with the installer identity"; exit 1; }
+          echo "- app: sandboxed, $(lipo -archs "$APP/Contents/MacOS/SmartSetter Chat"), $(basename "$PKG") $(stat -f%z "$PKG") bytes" >> "$GITHUB_STEP_SUMMARY"
+      - name: Dry run - launch a sandboxed copy (ad-hoc, launch-test entitlements) and reach chat.smartsetter.io
+        if: steps.mode.outputs.signed != 'true'
+        run: |
+          set +e -uo pipefail
+          mkdir -p shots
+          T="$RUNNER_TEMP/launch"; rm -rf "$T"; mkdir -p "$T"
+          ditto "release/mas-universal/SmartSetter Chat.app" "$T/SmartSetter Chat.app"
+          A="$T/SmartSetter Chat.app"
+          # helpers and frameworks with the inherit entitlements, then the app itself
+          codesign --force --deep --sign - --entitlements smartsetter/mas/entitlements.mas.inherit.plist "$A"
+          codesign --force --sign - --entitlements smartsetter/mas/entitlements.launch-test.plist "$A"
+          codesign --verify --deep --strict "$A" && echo "launch copy signed"
+          "$A/Contents/MacOS/SmartSetter Chat" --remote-debugging-port=9222 > launch.log 2>&1 &
+          PID=$!
+          CDP_WAIT_MS=120000 node smartsetter/ci-frame-check.mjs wait; rc=$?
+          sleep 8
+          screencapture -x shots/mas-sandboxed-launch.png
+          if [ -d "$HOME/Library/Containers/io.smartsetter.chat.desktop" ]; then
+            echo "sandbox container created: ~/Library/Containers/io.smartsetter.chat.desktop"
+            ls "$HOME/Library/Containers/io.smartsetter.chat.desktop/Data/Library/Application Support" 2>/dev/null | head
+            sandboxed=yes
+          else
+            sandboxed=no
+          fi
+          kill -0 $PID 2>/dev/null && alive=yes || alive=no
+          tail -n 40 launch.log
+          pkill -x "SmartSetter Chat" || true
+          echo "- sandboxed launch: server view loaded=$([ $rc = 0 ] && echo yes || echo no), container=$sandboxed, process alive=$alive" >> "$GITHUB_STEP_SUMMARY"
+          [ $rc = 0 ] && [ "$sandboxed" = yes ] || { echo "::error::sandboxed app did not load chat.smartsetter.io"; exit 1; }
+      - name: Dry run - altool upload call shape (fake API key; Apple must refuse it)
+        if: steps.mode.outputs.signed != 'true'
+        run: |
+          set +e -uo pipefail
+          mkdir -p ~/.appstoreconnect/private_keys
+          /usr/bin/openssl ecparam -name prime256v1 -genkey -noout | /usr/bin/openssl pkcs8 -topk8 -nocrypt -out ~/.appstoreconnect/private_keys/AuthKey_FAKEKEY123.p8
+          PKG=$(ls release/SmartSetter-Chat-*-mas-universal.pkg)
+          xcrun altool --validate-app -f "$PKG" -t macos --apiKey FAKEKEY123 --apiIssuer 00000000-0000-0000-0000-000000000000 > alt.log 2>&1
+          rc=$?
+          tail -n 15 alt.log
+          rm -rf ~/.appstoreconnect
+          [ "$rc" != 0 ] || { echo "altool accepted a fake key?"; exit 1; }
+          grep -qiE "unrecognized|usage:" alt.log && { echo "altool rejected the arguments"; exit 1; }
+          echo "altool reached Apple and was refused as expected"
+      - name: Upload to App Store Connect
+        if: steps.mode.outputs.signed == 'true' && inputs.upload && steps.mode.outputs.api == 'true'
+        env:
+          APPLE_API_KEY_P8_BASE64: ${{ secrets.APPLE_API_KEY_P8_BASE64 }}
+          APPLE_API_KEY_ID: ${{ secrets.APPLE_API_KEY_ID }}
+          APPLE_API_ISSUER_ID: ${{ secrets.APPLE_API_ISSUER_ID }}
+        run: |
+          set -euo pipefail
+          mkdir -p ~/.appstoreconnect/private_keys
+          K=~/.appstoreconnect/private_keys/AuthKey_${APPLE_API_KEY_ID}.p8
+          if printf '%s' "$APPLE_API_KEY_P8_BASE64" | grep -q 'BEGIN PRIVATE KEY'; then printf '%s\n' "$APPLE_API_KEY_P8_BASE64" > "$K"
+          else printf '%s' "$APPLE_API_KEY_P8_BASE64" | tr -d ' \r\n' | base64 --decode > "$K"; fi
+          PKG=$(ls release/SmartSetter-Chat-*-mas-universal.pkg)
+          xcrun altool --upload-app -f "$PKG" -t macos --apiKey "$APPLE_API_KEY_ID" --apiIssuer "$APPLE_API_ISSUER_ID"
+          echo "- uploaded to App Store Connect: $(basename "$PKG") (shows under the macOS app -> TestFlight after processing)" >> "$GITHUB_STEP_SUMMARY"
+      - name: Upload skipped
+        if: inputs.upload && (steps.mode.outputs.signed != 'true' || steps.mode.outputs.api != 'true')
+        run: echo "::warning::upload ticked but the MAS secrets or the API key are missing; nothing uploaded"
+      - uses: actions/upload-artifact@v4
+        if: steps.mode.outputs.signed == 'true'
+        with:
+          name: mas-pkg
+          path: release/SmartSetter-Chat-*-mas-universal.pkg
+          retention-days: 14
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: mas-dryrun-shots
+          path: shots/*
+          retention-days: 14
+      - name: Clean up
+        if: always()
+        run: |
+          rm -rf ~/.appstoreconnect "$RUNNER_TEMP/mas.provisionprofile" "$RUNNER_TEMP/mas-dryrun"
+          bash smartsetter/mas/keychain.sh cleanup

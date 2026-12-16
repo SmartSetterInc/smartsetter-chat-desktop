@@ -184,15 +184,27 @@ const config = {
         x64ArchFiles: '**/node_modules/@koromix/koffi-darwin-*/darwin_*/koffi.node',
         ...getMacVersions(),
     },
+    // SmartSetter: Mac App Store build (`electron-builder --mac mas`, workflow .github/workflows/mas.yml,
+    // docs/mac-app-store.md). electron-builder merges the mac options above into this one, so every
+    // Developer ID setting is overridden here: sandbox entitlements generated for our Team ID by
+    // smartsetter/mas/render-entitlements.sh, the "Apple Distribution" (or "3rd Party Mac Developer
+    // Application") identity and the "Mac Installer Distribution" identity from the build keychain,
+    // our Mac App Store provisioning profile, no hardened runtime, no notarization (App Store
+    // Connect signs and checks the upload itself). The Developer ID build above is unchanged.
     mas: {
-        entitlements: './resources/mac/entitlements.mas.plist',
-        entitlementsInherit: './resources/mac/entitlements.mas.inherit.plist',
-        entitlementsLoginHelper: './resources/mac/entitlements.mas.inherit.plist',
-        provisioningProfile: './mas.provisionprofile',
+        identity: process.env.SSCHAT_MAS_IDENTITY || null,
+        type: 'distribution',
+        hardenedRuntime: false,
+        notarize: false,
+        entitlements: process.env.SSCHAT_MAS_ENTITLEMENTS || './smartsetter/mas/entitlements.mas.plist',
+        entitlementsInherit: './smartsetter/mas/entitlements.mas.inherit.plist',
+        entitlementsLoginHelper: './smartsetter/mas/entitlements.mas.inherit.plist',
+        ...(process.env.SSCHAT_MAS_PROFILE ? {provisioningProfile: process.env.SSCHAT_MAS_PROFILE} : {}),
         extendInfo: {
             ITSAppUsesNonExemptEncryption: false,
-            NSUserActivityTypes: ['INSendMessageIntent'],
+            LSFileQuarantineEnabled: false,
         },
+        artifactName: 'SmartSetter-Chat-${version}-mas-${arch}.${ext}',
         singleArchFiles: '*',
         x64ArchFiles: '**/node_modules/@koromix/koffi-darwin-*/darwin_*/koffi.node',
     },

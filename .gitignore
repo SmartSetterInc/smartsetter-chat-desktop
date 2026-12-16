@@ -34,3 +34,7 @@ fastlane/report.xml
 *.p8
 
 .aider*
+
+# generated for the Team ID by smartsetter/mas/render-entitlements.sh
+smartsetter/mas/entitlements.mas.plist
+smartsetter/mas/entitlements.launch-test.plist

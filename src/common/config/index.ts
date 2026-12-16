@@ -227,6 +227,14 @@ export class Config extends EventEmitter {
         if (isWindowsStoreBuild()) {
             return false;
         }
+
+        // SmartSetter: the Mac App Store build is updated by the App Store only (App Review rule
+        // 2.4.5, and the sandbox can't replace the app), so our updater and the update notice stay off.
+        // eslint-disable-next-line @typescript-eslint/ban-ts-comment
+        // @ts-ignore
+        if (__IS_MAC_APP_STORE__) {
+            return false;
+        }
         return process.env.NODE_ENV === 'test' || (this.buildConfigData?.enableUpdateNotifications && !(this.policyConfigData && this.policyConfigData?.enableUpdateNotifications === false));
     }
 
