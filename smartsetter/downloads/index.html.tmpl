@@ -130,7 +130,7 @@
   .guide { padding: 20px; gap: 16px; }
   .guide .media { position: relative; aspect-ratio: 16 / 9; border-radius: 12px; overflow: hidden; background: #14132e; }
   .guide video { display: block; width: 100%; height: 100%; background: #14132e; }
-  .guide .play { position: absolute; inset: 0; border: 0; padding: 0; background: transparent; cursor: pointer; display: flex; align-items: center; justify-content: center; }
+  .guide .play { position: absolute; inset: 0; border: 0; padding: 0 0 9%; background: transparent; cursor: pointer; display: flex; align-items: flex-end; justify-content: center; }
   .guide .play span { width: 64px; height: 64px; border-radius: 50%; background: #fff; color: var(--brand); display: flex; align-items: center; justify-content: center;
                       box-shadow: 0 6px 20px rgba(0, 0, 0, .35); transition: transform .15s; }
   .guide .play:hover span { transform: scale(1.06); }
@@ -233,7 +233,7 @@
     <div class="grid">
       <div class="card guide">
         <div class="media">
-          <video controls preload="none" playsinline poster="/downloads/guides/windows-install.png"><source src="/downloads/guides/windows-install.mp4" type="video/mp4"></video>
+          <video preload="none" playsinline poster="/downloads/guides/windows-install.png?v=2"><source src="/downloads/guides/windows-install.mp4" type="video/mp4"></video>
           <button class="play" type="button" aria-label="Play the Windows install guide"><span><svg width="26" height="26" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M8 5.5v13l11-6.5z"/></svg></span></button>
         </div>
         <div class="os">
@@ -243,7 +243,7 @@
       </div>
       <div class="card guide">
         <div class="media">
-          <video controls preload="none" playsinline poster="/downloads/guides/mac-install.png"><source src="/downloads/guides/mac-install.mp4" type="video/mp4"></video>
+          <video preload="none" playsinline poster="/downloads/guides/mac-install.png?v=2"><source src="/downloads/guides/mac-install.mp4" type="video/mp4"></video>
           <button class="play" type="button" aria-label="Play the Mac install guide"><span><svg width="26" height="26" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M8 5.5v13l11-6.5z"/></svg></span></button>
         </div>
         <div class="os">
@@ -298,7 +298,7 @@
   // Install guides: our play button starts the video inline; the native controls take over after.
   document.querySelectorAll('.guide').forEach(function (g) {
     var v = g.querySelector('video'), p = g.querySelector('.play');
-    p.addEventListener('click', function () { v.play(); });
+    p.addEventListener('click', function () { v.controls = true; v.play(); });
     v.addEventListener('play', function () { g.classList.add('playing'); });
   });
   document.querySelectorAll('.copyurl').forEach(function (b) {
