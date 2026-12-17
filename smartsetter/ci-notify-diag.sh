@@ -45,7 +45,7 @@ codesign --verify --deep --strict "$APP" 2>/dev/null || {
   codesign --force --deep --sign - "$APP"
   # 6.4.6+ builds (and the updater's fallback) carry the stable requirement: keep it like a real update would
   if [[ "$ORIG_REQ" == *"designated => identifier"* ]]; then
-    codesign --force --sign - --preserve-metadata=entitlements,flags -r="=designated => identifier \"$BUNDLE\"" "$APP"
+    codesign --force --sign - --preserve-metadata=entitlements,flags -r"=designated => identifier \"$BUNDLE\"" "$APP"
   fi
 }
 cdhash
