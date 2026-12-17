@@ -87,6 +87,8 @@ const config = {
     ],
     beforePack: 'scripts/beforepack.js',
     afterPack: 'scripts/afterpack.js',
+    // SmartSetter: ad-hoc Mac builds get a designated requirement that stays the same across updates.
+    afterSign: 'scripts/smartsetter-aftersign.js',
     deb: {
         artifactName: '${version}/${name}_${version}-1_${arch}.${ext}',
         synopsis: 'Mattermost Desktop App',
@@ -179,6 +181,9 @@ const config = {
             NSMicrophoneUsageDescription: 'Microphone access is used to capture audio for voice communication and recordings.',
             NSCameraUsageDescription: 'Camera access is used to capture video for video conferencing and recordings.',
             NSFocusStatusUsageDescription: 'Focus status is used by SmartSetter Chat to determine whether to send notifications or not.',
+            // SmartSetter: default macOS notification style when the app first registers: banners
+            // (pop up, then go to Notification Center). Users can still change it in System Settings.
+            NSUserNotificationAlertStyle: 'banner',
             LSFileQuarantineEnabled: true,
         },
         x64ArchFiles: '**/node_modules/@koromix/koffi-darwin-*/darwin_*/koffi.node',

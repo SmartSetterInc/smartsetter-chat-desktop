@@ -52,6 +52,25 @@ Every SmartSetter change in upstream files has a `SmartSetter:` comment, so they
 The version must be plain `X.Y.Z` (the update check compares versions; a `-beta` suffix makes the app
 look for a different file). To ship our own fix on the same upstream base, bump the patch number.
 
+## macOS notifications (6.4.6)
+
+- Electron 42+ posts Mac notifications through UNUserNotificationCenter. The app asks macOS for
+  notification permission right after start-up (`src/main/smartsetterMacNotifications.ts`), so macOS'
+  own "would like to send you notifications" prompt shows at launch instead of together with the first
+  message (that first message never popped up, and quitting withdrew the unanswered prompt).
+- Ad-hoc Mac builds are re-signed with a stable designated requirement
+  (`designated => identifier "io.smartsetter.chat.desktop"`, `scripts/smartsetter-aftersign.js`) instead
+  of the per-build cdhash, so macOS sees every update as the same app (notification settings, camera,
+  microphone, screen recording permissions). CI fails an ad-hoc build without it.
+- `NSUserNotificationAlertStyle` = `banner` in Info.plist (default style for a new registration).
+- The app plays its own notification sound when macOS accepts a notification, whatever macOS then shows:
+  "sound but no banner" means macOS hid it (alert style None, Focus / Do Not Disturb). Fix on the Mac:
+  System Settings -> Notifications -> SmartSetter Chat -> Allow notifications on, style Banners.
+- Diagnose on a runner: Actions -> Mac notification diagnostics (`notify-diag.yml`, source `live` or a
+  build.yml run id) sends notifications with the app frontmost and in the background, simulates an
+  update, and prints usernoted's log ("Delivering ... to [ .alert ...]" = shown as a banner) and the
+  app's entry in macOS' notification settings store (alert style, recorded code requirements).
+
 ## Merge a new Mattermost Desktop release
 
 ```bash

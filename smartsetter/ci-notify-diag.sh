@@ -38,9 +38,16 @@ echo "== after session A"; python3 smartsetter/ci-ncprefs.py "$BUNDLE"
 quit_app
 
 echo "===== session B: same app after a simulated update (new build = new ad-hoc signature, like smartsetterUpdater)"
+ORIG_REQ=$(codesign -d -r- "$APP" 2>&1 || true)
 V=$(/usr/libexec/PlistBuddy -c "Print :CFBundleVersion" "$APP/Contents/Info.plist")
 /usr/libexec/PlistBuddy -c "Set :CFBundleVersion $((V + 1))" "$APP/Contents/Info.plist"
-codesign --verify --deep --strict "$APP" 2>/dev/null || codesign --force --deep --sign - "$APP"
+codesign --verify --deep --strict "$APP" 2>/dev/null || {
+  codesign --force --deep --sign - "$APP"
+  # 6.4.6+ builds (and the updater's fallback) carry the stable requirement: keep it like a real update would
+  if [[ "$ORIG_REQ" == *"designated => identifier"* ]]; then
+    codesign --force --sign - --preserve-metadata=entitlements,flags -r="=designated => identifier \"$BUNDLE\"" "$APP"
+  fi
+}
 cdhash
 launch B
 front; node smartsetter/ci-notify-diag.mjs B1-front || echo "diag failed"

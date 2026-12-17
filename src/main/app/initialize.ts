@@ -65,6 +65,7 @@ import sentryHandler from 'main/sentryHandler';
 import SessionAttributesManager from 'main/sessionAttributes/sessionAttributesManager';
 import {setSmartSetterAboutPanel, setSmartSetterAppMenuButton} from 'main/smartsetterAbout';
 import {googleUserAgentHeader} from 'main/smartsetterGoogleLogin';
+import {requestMacNotificationPermission} from 'main/smartsetterMacNotifications';
 import smartSetterUpdater from 'main/smartsetterUpdater';
 import UserActivityMonitor from 'main/UserActivityMonitor';
 
@@ -322,6 +323,9 @@ async function initializeAfterAppReady() {
     }
 
     MainWindow.show();
+
+    // SmartSetter: macOS' notification permission prompt at start-up, not with the first message.
+    requestMacNotificationPermission();
 
     const updateServerInfo = (serverId: string) => {
         if (serverId) {

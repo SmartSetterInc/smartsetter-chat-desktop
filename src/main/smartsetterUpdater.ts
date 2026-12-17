@@ -36,6 +36,10 @@ import {Logger} from 'common/log';
 import updateNotifier from 'main/updateNotifier';
 
 const log = new Logger('SmartSetterUpdater');
+
+// Bundle id of the Mac app (electron-builder appId); used for the stable designated requirement of
+// ad-hoc builds (scripts/smartsetter-aftersign.js) when an update has to be re-signed here.
+const MAC_BUNDLE_ID = 'io.smartsetter.chat.desktop';
 const execFileAsync = promisify(execFile);
 
 const CHECK_EVERY = 3600000; // 1 hour
@@ -322,6 +326,10 @@ export class SmartSetterUpdater {
             } catch {
                 log.warn('staged app signature check failed, signing ad-hoc again');
                 await execFileAsync('/usr/bin/codesign', ['--force', '--deep', '--sign', '-', stagedApp]);
+                // Same stable designated requirement as our builds (scripts/smartsetter-aftersign.js).
+                await execFileAsync('/usr/bin/codesign', ['--force', '--sign', '-', '--preserve-metadata=entitlements,flags', `-r=designated => identifier "${MAC_BUNDLE_ID}"`, stagedApp]).catch((error) => {
+                    log.warn('could not set the designated requirement', {error});
+                });
             }
         }
         fs.writeFileSync(marker, JSON.stringify({version: latest.version, sha256: zipSha}));
@@ -369,7 +377,7 @@ TMP="$APP.new"; OLD="$APP.old"
 rm -rf "$TMP" "$OLD"
 /usr/bin/ditto "$NEW" "$TMP" || { echo "copy failed"; rm -rf "$TMP"; exit 1; }
 /usr/bin/xattr -dr com.apple.quarantine "$TMP" 2>/dev/null
-/usr/bin/codesign --verify --deep --strict "$TMP" 2>/dev/null || /usr/bin/codesign --force --deep --sign - "$TMP"
+/usr/bin/codesign --verify --deep --strict "$TMP" 2>/dev/null || { /usr/bin/codesign --force --deep --sign - "$TMP"; /usr/bin/codesign --force --sign - --preserve-metadata=entitlements,flags -r='=designated => identifier "${MAC_BUNDLE_ID}"' "$TMP"; }
 mv "$APP" "$OLD" || { echo "could not move the old app"; rm -rf "$TMP"; exit 1; }
 if mv "$TMP" "$APP"; then
   rm -rf "$OLD"

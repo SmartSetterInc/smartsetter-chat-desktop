@@ -344,6 +344,15 @@ jobs:
             test -d "$APP"
             codesign -dv --verbose=2 "$APP" 2>&1 | grep -E "Identifier|Signature|TeamIdentifier|flags"
             codesign --verify --deep --strict "$APP" && echo "codesign verify: OK"
+            # Ad-hoc builds: designated requirement must be the stable bundle-id one (scripts/smartsetter-aftersign.js),
+            # not the per-build cdhash, so macOS keeps notification settings and permissions across updates.
+            SIG=$(codesign -dv --verbose=2 "$APP" 2>&1 || true)
+            REQ=$(codesign -d -r- "$APP" 2>&1 || true)
+            echo "$REQ" | grep designated || true
+            if [[ "$SIG" == *"Signature=adhoc"* && "$REQ" != *'designated => identifier "io.smartsetter.chat.desktop"'* ]]; then
+              echo "::error::ad-hoc build without the stable designated requirement"; exit 1
+            fi
+            /usr/libexec/PlistBuddy -c "Print :NSUserNotificationAlertStyle" "$APP/Contents/Info.plist"
             lipo -archs "$APP/Contents/MacOS/SmartSetter Chat"
             /usr/libexec/PlistBuddy -c "Print :CFBundleIdentifier" -c "Print :CFBundleName" -c "Print :CFBundleShortVersionString" "$APP/Contents/Info.plist"
             node smartsetter/inspect-asar.js "$APP/Contents/Resources/app.asar"
