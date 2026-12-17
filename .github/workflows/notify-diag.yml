@@ -1,10 +1,10 @@
 name: Mac notification diagnostics
 
-# Installs a Mac build on a fresh macos runner, sends a mention notification through the app's real
-# path (server view -> desktopAPI.sendNotification -> Electron -> UNUserNotificationCenter) once
-# with the app frontmost and once in the background, and prints what macOS did with it: the
-# unified log of usernoted / NotificationCenter, the app's Notification Center registration
-# (com.apple.ncprefs flags, alert style) and screenshots. No sign-in, no secrets.
+# Installs a Mac build on a fresh macos runner, sends mention notifications through the app's real
+# path (server view -> desktopAPI.sendNotification -> Electron -> UNUserNotificationCenter) with the
+# app frontmost and in the background, and prints what macOS did with each one: the unified log of
+# usernoted / NotificationCenter, Electron's notification debug output, the app's Notification
+# Center registration and screenshots. No sign-in, no secrets.
 # source: "live" = the Apple Silicon app published at chat.smartsetter.io/downloads, or the run id
 # of a build.yml run (its "mac" artifact).
 on:
@@ -60,41 +60,18 @@ jobs:
           echo "entitlements:"; codesign -d --entitlements :- "$APP" 2>/dev/null | plutil -p - 2>/dev/null || true
           plutil -p "$APP/Contents/Info.plist" | grep -E "CFBundleIdentifier|CFBundleShortVersionString|CFBundleVersion|NSUserNotification|LSUIElement|NSFocusStatus" || true
           spctl -a -vv "$APP" 2>&1 || true
-      - name: Send notifications and read what macOS did
+      - name: Notification Center UI on the runner
         run: |
           set -uo pipefail
-          APP="/Applications/SmartSetter Chat.app"
-          BUNDLE=$(/usr/libexec/PlistBuddy -c "Print :CFBundleIdentifier" "$APP/Contents/Info.plist")
-          PRED='process == "usernoted" OR process == "NotificationCenter" OR process == "usernotificationsd" OR subsystem == "com.apple.UserNotifications" OR eventMessage CONTAINS[c] "smartsetter"'
-          log stream --style compact --level debug --predicate "$PRED" > un-stream.log 2>&1 &
-          LOGPID=$!
-          START=$(date "+%Y-%m-%d %H:%M:%S")
-          sleep 2
-          echo "== before launch"; python3 smartsetter/ci-ncprefs.py "$BUNDLE"
-          open -n "$APP" --args --remote-debugging-port=9222
-          sleep 25
-          screencapture -x shots/notify-0-launched.png || true
-          echo "== after launch, before any notification"; python3 smartsetter/ci-ncprefs.py "$BUNDLE"
-          node smartsetter/ci-notify-diag.mjs 1-foreground || echo "diag 1 failed"
-          echo "== after notification 1"; python3 smartsetter/ci-ncprefs.py "$BUNDLE"
-          osascript -e 'tell application "Finder" to activate' || true
-          sleep 3
-          node smartsetter/ci-notify-diag.mjs 2-background || echo "diag 2 failed"
-          sleep 3
-          node smartsetter/ci-notify-diag.mjs 3-background-again || echo "diag 3 failed"
-          echo "== after notifications 2 and 3"; python3 smartsetter/ci-ncprefs.py "$BUNDLE"
-          sleep 3
-          kill "$LOGPID" 2>/dev/null || true
-          echo "== unified log lines about our bundle"
-          grep -i -E "smartsetter|$BUNDLE" un-stream.log | cut -c1-400 | head -n 300 || true
-          echo "== usernoted delivery/alert-style lines"
-          grep -i -E "alertStyle|alert style|presentation|not allowed|authoriz|canDisplay|banner" un-stream.log | cut -c1-400 | head -n 120 || true
-          log show --start "$START" --style compact --predicate "$PRED" > un-show.log 2>/dev/null || true
-          echo "log show lines: $(wc -l < un-show.log)"
-          echo "== app main.log (notification lines)"
-          grep -i -E "notif|permission" "$HOME/Library/Logs/SmartSetter Chat/main.log" | cut -c1-300 | tail -n 40 || true
-          pkill -x "SmartSetter Chat" || true
-          cp un-stream.log un-show.log shots/ || true
+          ls -d /System/Library/CoreServices/NotificationCenter.app || true
+          launchctl print "gui/$(id -u)" 2>/dev/null | grep -i -E "notificationcenter|usernoted" | head -n 10 || true
+          launchctl enable "gui/$(id -u)/com.apple.notificationcenterui.agent" 2>&1 || true
+          launchctl kickstart -k "gui/$(id -u)/com.apple.notificationcenterui.agent" 2>&1 || true
+          open -a /System/Library/CoreServices/NotificationCenter.app 2>&1 || true
+          sleep 5
+          pgrep -fl NotificationCenter || echo "NotificationCenter UI not running"
+      - name: Send notifications and read what macOS did
+        run: bash smartsetter/ci-notify-diag.sh
       - uses: actions/upload-artifact@v4
         if: always()
         with:
