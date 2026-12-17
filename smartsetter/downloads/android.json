@@ -1,0 +1,11 @@
+{
+  "_comment": "Android APK on /downloads, built by SmartSetterInc/smartsetter-chat-mobile CI (signed with our release key) and copied to the server by hand; render-downloads.py fills the Android card from this file. Update file/version/sha256/size together when a new APK is published.",
+  "version": "2.46.2",
+  "build": "1006",
+  "file": "SmartSetter-Chat-2.46.2.apk",
+  "sha256": "694f2ad0811e58b1bd7858359b54e2ea4407e8770e533734297e555ad939847c",
+  "size": 205469843,
+  "package": "io.smartsetter.chat",
+  "min_android": "11",
+  "mobile_run": "49699953362"
+}

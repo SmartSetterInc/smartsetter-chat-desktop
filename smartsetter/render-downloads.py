@@ -62,6 +62,12 @@ for arch in ('arm64', 'x64'):
     latest[f'mac_{arch}_zip'] = os.path.basename(mac_zip[arch])
     latest[f'mac_{arch}_zip_sha256'] = sha256(mac_zip[arch])
     latest[f'mac_{arch}_zip_size'] = os.path.getsize(mac_zip[arch])
+# Android APK (phone app from the mobile repo, published by hand): same folder, own version
+android = json.load(open(os.path.join(here, 'downloads', 'android.json')))
+latest['android'] = android['file']
+latest['android_version'] = android['version']
+latest['android_sha256'] = android['sha256']
+latest['android_size'] = android['size']
 with open(os.path.join(out, 'latest.json'), 'w') as f:
     json.dump(latest, f, indent=2)
     f.write('\n')
@@ -78,6 +84,8 @@ for key, val in {
     'WIN_FILE': latest['windows'], 'WIN_SIZE': size(win), 'WIN_SHA': latest['windows_sha256'],
     'MAC_ARM64_FILE': latest['mac_arm64'], 'MAC_ARM64_SIZE': size(mac['arm64']), 'MAC_ARM64_SHA': latest['mac_arm64_sha256'],
     'MAC_X64_FILE': latest['mac_x64'], 'MAC_X64_SIZE': size(mac['x64']), 'MAC_X64_SHA': latest['mac_x64_sha256'],
+    'ANDROID_FILE': android['file'], 'ANDROID_VERSION': android['version'], 'ANDROID_SHA': android['sha256'],
+    'ANDROID_SIZE': f"{android['size'] / 1048576:.0f} MB",
 }.items():
     page = page.replace('{{' + key + '}}', val)
 if '{{' in page:

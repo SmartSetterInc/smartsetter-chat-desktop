@@ -105,6 +105,13 @@
   html[data-msstore=review] .ms-review { display: inline; }
   .or-label { display: flex; align-items: center; gap: 12px; font-size: 12px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); }
   .or-label::before, .or-label::after { content: ""; flex: 1; border-top: 1px solid var(--line); }
+  /* Android card: APK from the mobile repo's CI, values from smartsetter/downloads/android.json.
+     Design: Stitch project "SmartSetter Chat desktop (#230)", screen 41919eb6dc1e453a9f6cb5405da5cbe9. */
+  .android { margin-top: 24px; }
+  .android .cols { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 24px; align-items: start; }
+  @media (max-width: 860px) { .android .cols { grid-template-columns: 1fr; } }
+  .android .note { margin: 10px 0 0; font-size: 13px; color: var(--muted); }
+  .android-first .android { margin: 0 0 24px; }
 </style>
 </head>
 <body>
@@ -163,13 +170,34 @@
     </section>
   </div>
 
+  <section class="card android" id="android">
+    <div class="os">
+      <div class="tile"><svg width="22" height="22" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M17.6 9.48l1.84-3.18c.16-.31.04-.69-.26-.85-.29-.15-.65-.06-.83.22l-1.88 3.24a11.43 11.43 0 0 0-8.94 0L5.65 5.67c-.19-.28-.54-.37-.83-.22-.3.16-.42.54-.26.85l1.84 3.18C4.08 10.77 2.52 13.06 2.18 15.72h19.64c-.34-2.66-1.9-4.95-4.22-6.24zM8.5 13.5a1 1 0 1 1 0-2 1 1 0 0 1 0 2zm7 0a1 1 0 1 1 0-2 1 1 0 0 1 0 2zM6 16.5v3c0 .83.67 1.5 1.5 1.5S9 20.33 9 19.5v-3H6zm9 0v3c0 .83.67 1.5 1.5 1.5s1.5-.67 1.5-1.5v-3h-3z"/></svg></div>
+      <div><h2>Android</h2><p>Android 11 or later &middot; version {{ANDROID_VERSION}} &middot; {{ANDROID_SIZE}}</p></div>
+    </div>
+    <div class="cols">
+      <div>
+        <a class="btn" id="android-apk" href="{{ANDROID_FILE}}" type="application/vnd.android.package-archive"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><path d="M12 4v11m0 0-4.5-4.5M12 15l4.5-4.5M5 20h14"/></svg>Download for Android (.apk)</a>
+        <p class="note">Notifications in the Android app are coming in an update. Until then, keep the desktop app open for alerts.</p>
+      </div>
+      <div class="steps">
+        <b class="t">Install in 3 steps</b>
+        <ol>
+          <li>Tap <b>Download for Android</b>, then open the downloaded file.</li>
+          <li>If Android asks, allow your browser to install unknown apps (<b>Settings</b> &gt; <b>Install unknown apps</b> &gt; your browser &gt; <b>Allow</b>), then go back.</li>
+          <li>Tap <b>Install</b>, then <b>Open</b>, and sign in with Google.</li>
+        </ol>
+      </div>
+    </div>
+  </section>
+
   <section class="updates" id="updates">
     <h3>Updates</h3>
     SmartSetter Chat updates itself. It checks for a new version when it starts and every hour, downloads it in the
     background and installs it when you quit the app, or right away with <b>Restart to Update</b> (in the app menu and
     in the notice). Your sign-in and settings are kept. If the Mac app isn't in Applications, it shows a notice that
     opens this page instead.
-    <div class="sums mono"><b>SHA-256 checksums</b><br>macOS Apple Silicon (.dmg): {{MAC_ARM64_SHA}}<br>macOS Intel (.dmg): {{MAC_X64_SHA}}</div>
+    <div class="sums mono"><b>SHA-256 checksums</b><br>macOS Apple Silicon (.dmg): {{MAC_ARM64_SHA}}<br>macOS Intel (.dmg): {{MAC_X64_SHA}}<br>Android (.apk): {{ANDROID_SHA}}</div>
   </section>
 </main>
 
@@ -192,6 +220,13 @@
       a.classList.add('alt'); x.classList.remove('alt'); x.parentNode.insertBefore(x, a);
       document.getElementById('mac-which').textContent = 'This looks like an Intel Mac.';
     }).catch(function () {});
+  })();
+  // Android phones: show the Android card first and point the top Download button at it.
+  (function () {
+    if (!/Android/i.test(navigator.userAgent)) { return; }
+    var card = document.getElementById('android'), grid = document.querySelector('main .grid');
+    if (card && grid) { grid.parentNode.insertBefore(card, grid); document.body.classList.add('android-first'); }
+    var nav = document.querySelector('.navpill'); if (nav) { nav.setAttribute('href', '#android'); }
   })();
   document.querySelectorAll('.copyurl').forEach(function (b) {
     b.addEventListener('click', function () { navigator.clipboard.writeText(b.getAttribute('data-copy')).then(function () { flash(b); }); });

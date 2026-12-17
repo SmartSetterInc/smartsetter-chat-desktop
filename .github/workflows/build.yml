@@ -798,8 +798,8 @@ jobs:
             install -m 644 "$f" "$D/.$n.tmp"
             mv -f "$D/.$n.tmp" "$D/$n"
           done
-          # Keep only the current version's files.
-          find "$D" -maxdepth 1 -name 'SmartSetter-Chat-*' ! -name "*-$VERSION.exe" ! -name "*-$VERSION.exe.blockmap" ! -name "*-$VERSION-*" -print -delete
+          # Keep only the current version's files (the Android .apk has its own version: never delete it here).
+          find "$D" -maxdepth 1 -name 'SmartSetter-Chat-*' ! -name '*.apk' ! -name '*.apk.sha256' ! -name "*-$VERSION.exe" ! -name "*-$VERSION.exe.blockmap" ! -name "*-$VERSION-*" -print -delete
           rm -rf "$S"
           ls -la "$D"
           EOF
