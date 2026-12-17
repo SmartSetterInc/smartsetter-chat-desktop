@@ -1,0 +1,104 @@
+name: Mac notification diagnostics
+
+# Installs a Mac build on a fresh macos runner, sends a mention notification through the app's real
+# path (server view -> desktopAPI.sendNotification -> Electron -> UNUserNotificationCenter) once
+# with the app frontmost and once in the background, and prints what macOS did with it: the
+# unified log of usernoted / NotificationCenter, the app's Notification Center registration
+# (com.apple.ncprefs flags, alert style) and screenshots. No sign-in, no secrets.
+# source: "live" = the Apple Silicon app published at chat.smartsetter.io/downloads, or the run id
+# of a build.yml run (its "mac" artifact).
+on:
+  workflow_dispatch:
+    inputs:
+      source:
+        description: "live, or a build.yml run id"
+        type: string
+        default: live
+
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  notify-diag:
+    runs-on: macos-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: ".nvmrc"
+      - name: Install the app
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SOURCE: ${{ inputs.source }}
+        run: |
+          set -euo pipefail
+          mkdir -p dl shots
+          if [ "$SOURCE" = "live" ]; then
+            curl -fsSL https://chat.smartsetter.io/downloads/latest.json -o dl/latest.json
+            DMG=$(python3 -c 'import json; print(json.load(open("dl/latest.json"))["mac_arm64"])')
+            echo "live: $DMG"
+            curl -fsSL "https://chat.smartsetter.io/downloads/$DMG" -o dl/app.dmg
+          elif [[ "$SOURCE" =~ ^[0-9]+$ ]]; then
+            gh run download "$SOURCE" -R "$GITHUB_REPOSITORY" -n mac -D dl
+            mv dl/SmartSetter-Chat-*-mac-arm64.dmg dl/app.dmg
+          else
+            echo "source must be live or a run id"; exit 1
+          fi
+          hdiutil attach -nobrowse -readonly -mountpoint /tmp/ssdmg dl/app.dmg >/dev/null
+          ditto "/tmp/ssdmg/SmartSetter Chat.app" "/Applications/SmartSetter Chat.app"
+          hdiutil detach /tmp/ssdmg >/dev/null
+          xattr -dr com.apple.quarantine "/Applications/SmartSetter Chat.app" || true
+      - name: Bundle, signature and Info.plist
+        run: |
+          set -uo pipefail
+          APP="/Applications/SmartSetter Chat.app"
+          sw_vers
+          codesign -dv --verbose=4 "$APP" 2>&1 | grep -E "^(Identifier|Format|CodeDirectory|Signature|Authority|TeamIdentifier|CDHash)" || true
+          echo "designated requirement:"; codesign -d -r- "$APP" 2>&1 | tail -n 2
+          echo "entitlements:"; codesign -d --entitlements :- "$APP" 2>/dev/null | plutil -p - 2>/dev/null || true
+          plutil -p "$APP/Contents/Info.plist" | grep -E "CFBundleIdentifier|CFBundleShortVersionString|CFBundleVersion|NSUserNotification|LSUIElement|NSFocusStatus" || true
+          spctl -a -vv "$APP" 2>&1 || true
+      - name: Send notifications and read what macOS did
+        run: |
+          set -uo pipefail
+          APP="/Applications/SmartSetter Chat.app"
+          BUNDLE=$(/usr/libexec/PlistBuddy -c "Print :CFBundleIdentifier" "$APP/Contents/Info.plist")
+          PRED='process == "usernoted" OR process == "NotificationCenter" OR process == "usernotificationsd" OR subsystem == "com.apple.UserNotifications" OR eventMessage CONTAINS[c] "smartsetter"'
+          log stream --style compact --level debug --predicate "$PRED" > un-stream.log 2>&1 &
+          LOGPID=$!
+          START=$(date "+%Y-%m-%d %H:%M:%S")
+          sleep 2
+          echo "== before launch"; python3 smartsetter/ci-ncprefs.py "$BUNDLE"
+          open -n "$APP" --args --remote-debugging-port=9222
+          sleep 25
+          screencapture -x shots/notify-0-launched.png || true
+          echo "== after launch, before any notification"; python3 smartsetter/ci-ncprefs.py "$BUNDLE"
+          node smartsetter/ci-notify-diag.mjs 1-foreground || echo "diag 1 failed"
+          echo "== after notification 1"; python3 smartsetter/ci-ncprefs.py "$BUNDLE"
+          osascript -e 'tell application "Finder" to activate' || true
+          sleep 3
+          node smartsetter/ci-notify-diag.mjs 2-background || echo "diag 2 failed"
+          sleep 3
+          node smartsetter/ci-notify-diag.mjs 3-background-again || echo "diag 3 failed"
+          echo "== after notifications 2 and 3"; python3 smartsetter/ci-ncprefs.py "$BUNDLE"
+          sleep 3
+          kill "$LOGPID" 2>/dev/null || true
+          echo "== unified log lines about our bundle"
+          grep -i -E "smartsetter|$BUNDLE" un-stream.log | cut -c1-400 | head -n 300 || true
+          echo "== usernoted delivery/alert-style lines"
+          grep -i -E "alertStyle|alert style|presentation|not allowed|authoriz|canDisplay|banner" un-stream.log | cut -c1-400 | head -n 120 || true
+          log show --start "$START" --style compact --predicate "$PRED" > un-show.log 2>/dev/null || true
+          echo "log show lines: $(wc -l < un-show.log)"
+          echo "== app main.log (notification lines)"
+          grep -i -E "notif|permission" "$HOME/Library/Logs/SmartSetter Chat/main.log" | cut -c1-300 | tail -n 40 || true
+          pkill -x "SmartSetter Chat" || true
+          cp un-stream.log un-show.log shots/ || true
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: notify-diag
+          path: shots/
+          if-no-files-found: ignore
+          retention-days: 7
