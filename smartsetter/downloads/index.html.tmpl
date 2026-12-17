@@ -121,6 +121,21 @@
   .iphone .server a { font-size: 14px; color: var(--ink); text-decoration: none; }
   .iphone .note { margin: 0; font-size: 13px; color: var(--muted); }
   .iphone-first .iphone { margin: 0 0 24px; }
+  /* Install guides: two narrated videos (files in /downloads/guides/, not versioned with the app).
+     Design: Stitch project "SmartSetter Chat desktop (#230)", screen 41919eb6dc1e453a9f6cb5405da5cbe9. */
+  .guides { margin-top: 40px; }
+  .guides > h2 { margin: 0 0 4px; font-size: 22px; letter-spacing: -.01em; }
+  .guides > p { margin: 0 0 18px; color: var(--muted); }
+  .guides .grid { gap: 24px; }
+  .guide { padding: 20px; gap: 16px; }
+  .guide .media { position: relative; aspect-ratio: 16 / 9; border-radius: 12px; overflow: hidden; background: #14132e; }
+  .guide video { display: block; width: 100%; height: 100%; background: #14132e; }
+  .guide .play { position: absolute; inset: 0; border: 0; padding: 0; background: transparent; cursor: pointer; display: flex; align-items: center; justify-content: center; }
+  .guide .play span { width: 64px; height: 64px; border-radius: 50%; background: #fff; color: var(--brand); display: flex; align-items: center; justify-content: center;
+                      box-shadow: 0 6px 20px rgba(0, 0, 0, .35); transition: transform .15s; }
+  .guide .play:hover span { transform: scale(1.06); }
+  .guide.playing .play { display: none; }
+  .guide .os h3 { margin: 0; font-size: 17px; letter-spacing: -.01em; }
 </style>
 </head>
 <body>
@@ -212,6 +227,33 @@
   </div>
 
 
+  <section class="guides" id="guides">
+    <h2>Install guides</h2>
+    <p>Short videos that walk you through it, step by step.</p>
+    <div class="grid">
+      <div class="card guide">
+        <div class="media">
+          <video controls preload="none" playsinline poster="/downloads/guides/windows-install.png"><source src="/downloads/guides/windows-install.mp4" type="video/mp4"></video>
+          <button class="play" type="button" aria-label="Play the Windows install guide"><span><svg width="26" height="26" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M8 5.5v13l11-6.5z"/></svg></span></button>
+        </div>
+        <div class="os">
+          <div class="tile"><svg width="22" height="22" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M3 5.5 10.5 4.4v7.1H3zM11.5 4.3 21 3v8.5h-9.5zM3 12.5h7.5v7.1L3 18.5zM11.5 12.5H21V21l-9.5-1.3z"/></svg></div>
+          <div><h3>Windows: Microsoft Store</h3><p>1 min &middot; narrated</p></div>
+        </div>
+      </div>
+      <div class="card guide">
+        <div class="media">
+          <video controls preload="none" playsinline poster="/downloads/guides/mac-install.png"><source src="/downloads/guides/mac-install.mp4" type="video/mp4"></video>
+          <button class="play" type="button" aria-label="Play the Mac install guide"><span><svg width="26" height="26" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M8 5.5v13l11-6.5z"/></svg></span></button>
+        </div>
+        <div class="os">
+          <div class="tile"><svg width="22" height="22" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M16.4 12.6c0-2.5 2-3.6 2.1-3.7-1.2-1.7-3-1.9-3.6-2-1.5-.2-3 .9-3.8.9-.8 0-2-.9-3.3-.8-1.7 0-3.3 1-4.2 2.5-1.8 3.1-.5 7.7 1.3 10.2.9 1.2 1.9 2.6 3.2 2.6 1.3-.1 1.8-.8 3.3-.8 1.5 0 2 .8 3.3.8 1.4 0 2.3-1.3 3.1-2.5 1-1.4 1.4-2.8 1.4-2.9 0 0-2.8-1.1-2.8-4.3zM14 5.2c.7-.8 1.2-2 1-3.2-1 .1-2.2.7-2.9 1.5-.6.7-1.2 1.9-1 3.1 1.1.1 2.2-.6 2.9-1.4z"/></svg></div>
+          <div><h3>Mac: download and first open</h3><p>1&frac12; min &middot; narrated</p></div>
+        </div>
+      </div>
+    </div>
+  </section>
+
   <section class="updates" id="updates">
     <h3>Updates</h3>
     SmartSetter Chat updates itself. It checks for a new version when it starts and every hour, downloads it in the
@@ -253,6 +295,12 @@
     if (card && grid) { grid.parentNode.insertBefore(card, grid); document.body.classList.add(id + '-first'); }
     var nav = document.querySelector('.navpill'); if (nav) { nav.setAttribute('href', '#' + id); }
   })();
+  // Install guides: our play button starts the video inline; the native controls take over after.
+  document.querySelectorAll('.guide').forEach(function (g) {
+    var v = g.querySelector('video'), p = g.querySelector('.play');
+    p.addEventListener('click', function () { v.play(); });
+    v.addEventListener('play', function () { g.classList.add('playing'); });
+  });
   document.querySelectorAll('.copyurl').forEach(function (b) {
     b.addEventListener('click', function () { navigator.clipboard.writeText(b.getAttribute('data-copy')).then(function () { flash(b); }); });
   });
