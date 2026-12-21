@@ -136,6 +136,14 @@
   .guide .play:hover span { transform: scale(1.06); }
   .guide.playing .play { display: none; }
   .guide .os h3 { margin: 0; font-size: 17px; letter-spacing: -.01em; }
+  /* #401 install video inside each platform card (real-device recordings in /downloads/guides/).
+     Reuses the card tokens: .steps title type, .guide media radius/navy, .note muted text. */
+  .howto b.t { display: block; margin-bottom: 8px; font-size: 14px; }
+  .howto b.t span { font-weight: 400; color: var(--muted); }
+  .howto video { display: block; width: 100%; height: auto; aspect-ratio: 16 / 9; border-radius: 12px; background: #14132e; }
+  .card .howto .note { margin: 8px 0 0; font-size: 13px; color: var(--muted); }
+  .guidelinks { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; }
+  @media (max-width: 560px) { .guidelinks { grid-template-columns: 1fr 1fr; } }
 </style>
 </head>
 <body>
@@ -161,6 +169,11 @@
       <div class="rec">Recommended</div>
       <a class="msbadge" id="ms-store" href="https://apps.microsoft.com/detail/9P7NHVWBRTDD"><img src="/branding/landing/img/ms-store-badge.svg" width="512" height="185" alt="Get it from Microsoft"><em class="review-pill">In review</em></a>
       <p class="ms-note">Signed by Microsoft. Installs and updates through the Microsoft Store.<span class="ms-review"> The listing is in review and available soon.</span></p>
+      <div class="howto" id="windows-video">
+        <b class="t">Watch: how to install <span>2:04</span></b>
+        <video controls preload="none" playsinline poster="/downloads/guides/windows-install.jpg?v=20261221" aria-label="How to install SmartSetter Chat on Windows"><source src="/downloads/guides/windows-install.mp4?v=20261221" type="video/mp4"></video>
+        <p class="note">Includes fixes for common issues. Contact Karim for any tech issues.</p>
+      </div>
     </section>
     <section class="card android" id="android">
       <div class="os">
@@ -181,6 +194,11 @@
           </ol>
         </div>
       </div>
+      <div class="howto" id="android-video">
+        <b class="t">Watch: how to install <span>2:07</span></b>
+        <video controls preload="none" playsinline poster="/downloads/guides/android-install.jpg?v=20261221" aria-label="How to install SmartSetter Chat on Android"><source src="/downloads/guides/android-install.mp4?v=20261221" type="video/mp4"></video>
+        <p class="note">Includes fixes for common issues. Contact Karim for any tech issues.</p>
+      </div>
     </section>
     <section class="card iphone" id="iphone">
       <div class="os">
@@ -197,6 +215,11 @@
         </ol>
       </div>
       <p class="note">Works like an app: full screen, its own icon, and notifications for messages and mentions.</p>
+      <div class="howto" id="iphone-video">
+        <b class="t">Watch: how to install <span>2:46</span></b>
+        <video controls preload="none" playsinline poster="/downloads/guides/iphone-install.jpg?v=20261221" aria-label="How to install SmartSetter Chat on iPhone"><source src="/downloads/guides/iphone-install.mp4?v=20261221" type="video/mp4"></video>
+        <p class="note">Includes fixes for common issues. Contact Karim for any tech issues.</p>
+      </div>
     </section>
     </div>
 
@@ -224,34 +247,23 @@
           <li><b>macOS 14 and earlier:</b> right-click the app in Applications &gt; <b>Open</b> &gt; <b>Open</b>.</li>
         </ol>
       </div>
+      <div class="howto" id="mac-video">
+        <b class="t">Watch: how to install <span>2:09</span></b>
+        <video controls preload="none" playsinline poster="/downloads/guides/mac-install.jpg?v=20261221" aria-label="How to install SmartSetter Chat on Mac"><source src="/downloads/guides/mac-install.mp4?v=20261221" type="video/mp4"></video>
+        <p class="note">Includes fixes for common issues. Contact Karim for any tech issues.</p>
+      </div>
     </section>
   </div>
 
 
   <section class="guides" id="guides">
     <h2>Install guides</h2>
-    <p>Short videos that walk you through it, step by step.</p>
-    <div class="grid">
-      <div class="card guide">
-        <div class="media">
-          <video preload="none" playsinline poster="/downloads/guides/windows-install.png?v=2"><source src="/downloads/guides/windows-install.mp4" type="video/mp4"></video>
-          <button class="play" type="button" aria-label="Play the Windows install guide"><span><svg width="26" height="26" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M8 5.5v13l11-6.5z"/></svg></span></button>
-        </div>
-        <div class="os">
-          <div class="tile"><svg width="22" height="22" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M3 5.5 10.5 4.4v7.1H3zM11.5 4.3 21 3v8.5h-9.5zM3 12.5h7.5v7.1L3 18.5zM11.5 12.5H21V21l-9.5-1.3z"/></svg></div>
-          <div><h3>Windows: Microsoft Store</h3><p>1 min &middot; narrated</p></div>
-        </div>
-      </div>
-      <div class="card guide">
-        <div class="media">
-          <video preload="none" playsinline poster="/downloads/guides/mac-install.png?v=2"><source src="/downloads/guides/mac-install.mp4" type="video/mp4"></video>
-          <button class="play" type="button" aria-label="Play the Mac install guide"><span><svg width="26" height="26" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M8 5.5v13l11-6.5z"/></svg></span></button>
-        </div>
-        <div class="os">
-          <div class="tile"><svg width="22" height="22" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M16.4 12.6c0-2.5 2-3.6 2.1-3.7-1.2-1.7-3-1.9-3.6-2-1.5-.2-3 .9-3.8.9-.8 0-2-.9-3.3-.8-1.7 0-3.3 1-4.2 2.5-1.8 3.1-.5 7.7 1.3 10.2.9 1.2 1.9 2.6 3.2 2.6 1.3-.1 1.8-.8 3.3-.8 1.5 0 2 .8 3.3.8 1.4 0 2.3-1.3 3.1-2.5 1-1.4 1.4-2.8 1.4-2.9 0 0-2.8-1.1-2.8-4.3zM14 5.2c.7-.8 1.2-2 1-3.2-1 .1-2.2.7-2.9 1.5-.6.7-1.2 1.9-1 3.1 1.1.1 2.2-.6 2.9-1.4z"/></svg></div>
-          <div><h3>Mac: download and first open</h3><p>1&frac12; min &middot; narrated</p></div>
-        </div>
-      </div>
+    <p>Short videos recorded on real devices that walk you through it, step by step. Each one is in its platform's card above.</p>
+    <div class="guidelinks">
+      <a class="btn alt" href="#windows-video"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M8 5.5v13l11-6.5z"/></svg>Windows</a>
+      <a class="btn alt" href="#mac-video"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M8 5.5v13l11-6.5z"/></svg>Mac</a>
+      <a class="btn alt" href="#iphone-video"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M8 5.5v13l11-6.5z"/></svg>iPhone</a>
+      <a class="btn alt" href="#android-video"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M8 5.5v13l11-6.5z"/></svg>Android</a>
     </div>
   </section>
 
