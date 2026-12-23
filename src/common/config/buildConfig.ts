@@ -49,6 +49,11 @@ const buildConfig: BuildConfig = {
         'ftp',
         'mailto',
         'tel',
+
+        // SmartSetter (#422): the call widget's "Open settings" buttons (screen recording, microphone and
+        // camera permission help) open the system settings page directly, without the "Open external app?" prompt.
+        'x-apple.systempreferences',
+        'ms-settings',
     ],
     trustedEmbeddedMediaOrigins: [],
 };
