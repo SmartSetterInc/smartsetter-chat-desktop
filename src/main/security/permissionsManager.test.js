@@ -37,6 +37,9 @@ jest.mock('electron', () => ({
         getMediaAccessStatus: jest.fn(),
         askForMediaAccess: jest.fn(),
     },
+    dialog: {
+        showMessageBox: jest.fn(() => Promise.resolve({response: 1})),
+    },
 }));
 
 jest.mock('common/utils/url', () => ({
@@ -572,6 +575,36 @@ describe('main/PermissionsManager', () => {
             );
             expect(cb).toHaveBeenCalledWith(false);
             expect(MessageModal.showMessageModal).not.toHaveBeenCalled();
+        });
+    });
+
+    describe('ensureMacMediaAccess (SmartSetter #421)', () => {
+        const originalPlatform = process.platform;
+        afterEach(() => {
+            Object.defineProperty(process, 'platform', {value: originalPlatform, configurable: true});
+            systemPreferences.getMediaAccessStatus.mockReset();
+            systemPreferences.askForMediaAccess.mockReset();
+        });
+
+        it('asks macOS once when it has not been asked yet', async () => {
+            Object.defineProperty(process, 'platform', {value: 'darwin', configurable: true});
+            systemPreferences.getMediaAccessStatus.mockReturnValue('not-determined');
+            systemPreferences.askForMediaAccess.mockResolvedValue(true);
+            const permissionsManager = new PermissionsManager('anyfile.json');
+            await permissionsManager.ensureMacMediaAccess({mediaTypes: ['audio', 'video']});
+            expect(systemPreferences.askForMediaAccess).toHaveBeenNthCalledWith(1, 'microphone');
+            expect(systemPreferences.askForMediaAccess).toHaveBeenNthCalledWith(2, 'camera');
+        });
+
+        it('does nothing when macOS already granted it, or off macOS', async () => {
+            Object.defineProperty(process, 'platform', {value: 'darwin', configurable: true});
+            systemPreferences.getMediaAccessStatus.mockReturnValue('granted');
+            const permissionsManager = new PermissionsManager('anyfile.json');
+            await permissionsManager.ensureMacMediaAccess({mediaTypes: ['audio']});
+            Object.defineProperty(process, 'platform', {value: 'linux', configurable: true});
+            await permissionsManager.ensureMacMediaAccess({mediaTypes: ['audio']});
+            expect(systemPreferences.askForMediaAccess).not.toHaveBeenCalled();
+            expect(systemPreferences.getMediaAccessStatus).toHaveBeenCalledTimes(1);
         });
     });
 });

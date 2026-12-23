@@ -10,6 +10,7 @@ import type {
     WebContents} from 'electron';
 import {
     app,
+    dialog,
     ipcMain,
     systemPreferences,
 } from 'electron';
@@ -125,7 +126,63 @@ export class PermissionsManager extends JsonFileManager<PermissionsByOrigin> {
         }
     };
 
+    // SmartSetter (#421): make sure macOS itself has granted the microphone / camera before a call
+    // uses it. Upstream only asks macOS when the permission is changed in the app's settings, so with
+    // the in-app "Allow" (or an earlier one saved in permissions.json) macOS was never asked by the
+    // app: SmartSetter Chat could be missing from System Settings > Privacy & Security > Microphone,
+    // and after an update (new ad-hoc signature) macOS could attribute or drop the grant. Asking here
+    // registers the app with macOS (one-time system prompt) and tells the user how to fix a denial.
+    private macMediaWarned = new Set<string>();
+    ensureMacMediaAccess = async (details: PermissionRequestHandlerHandlerDetails) => {
+        if (process.platform !== 'darwin') {
+            return;
+        }
+        const types = ((details as MediaAccessPermissionRequest).mediaTypes || ['audio']).
+            map((m) => (m === 'video' ? 'camera' : 'microphone')) as Array<'microphone' | 'camera'>;
+        for (const mediaType of [...new Set(types)]) {
+            const status = systemPreferences.getMediaAccessStatus(mediaType);
+            log.info('macOS media access', {mediaType, status});
+            if (status === 'not-determined') {
+                // eslint-disable-next-line no-await-in-loop
+                const granted = await systemPreferences.askForMediaAccess(mediaType);
+                log.info('macOS media access asked', {mediaType, granted});
+            } else if ((status === 'denied' || status === 'restricted') && !this.macMediaWarned.has(mediaType)) {
+                this.macMediaWarned.add(mediaType);
+                const what = mediaType === 'camera' ? 'Camera' : 'Microphone';
+                const pane = mediaType === 'camera' ? 'Privacy_Camera' : 'Privacy_Microphone';
+                const mainWindow = MainWindow.get();
+                const opts = {
+                    type: 'warning' as const,
+                    title: `${app.name}: ${what} is off`,
+                    message: `macOS is not letting ${app.name} use the ${what.toLowerCase()}.`,
+                    detail: `Open System Settings > Privacy & Security > ${what}, turn on ${app.name}, then quit and reopen ${app.name}. If it is already on, turn it off and on again (an update can reset it).`,
+                    buttons: ['Open System Settings', 'Not now'],
+                    defaultId: 0,
+                    cancelId: 1,
+                };
+                const pick = mainWindow ? dialog.showMessageBox(mainWindow, opts) : dialog.showMessageBox(opts);
+                pick.then(({response}) => {
+                    if (response === 0) {
+                        openExternalSafely(`x-apple.systempreferences:com.apple.preference.security?${pane}`);
+                    }
+                }).catch(() => {});
+            }
+        }
+    };
+
     doPermissionRequest = async (
+        webContentsId: number,
+        permission: string,
+        details: PermissionRequestHandlerHandlerDetails,
+    ) => {
+        const allowed = await this.doPermissionRequestInner(webContentsId, permission, details);
+        if (allowed && permission === 'media') {
+            await this.ensureMacMediaAccess(details).catch((e) => log.warn('macOS media access check failed', e));
+        }
+        return allowed;
+    };
+
+    private doPermissionRequestInner = async (
         webContentsId: number,
         permission: string,
         details: PermissionRequestHandlerHandlerDetails,
